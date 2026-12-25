@@ -77,6 +77,14 @@ uv run python scripts/setup_models.py --size 1.7b      # 可选：高精度 1.7B
 
 ### 3.4 启动
 
+**方式一：双击启动（推荐）**
+
+在访达中双击项目根目录的 **`启动回声跟读.command`**：自动检查依赖、启动 API + Worker + 演示 Mock LLM，并在默认浏览器打开 `http://127.0.0.1:8000`。首次运行若缺依赖或前端产物会自动补齐；之后再次双击只负责打开页面。后台服务独立于终端窗口运行，关掉终端也不会停。需要停止时双击 **`停止回声跟读.command`**。运行日志在 `data/logs/`，PID 在 `data/run/`。
+
+> 若系统提示无法打开（例如脚本是拷贝来的），右键该文件 →「打开」一次，或在终端执行 `chmod +x 启动回声跟读.command 停止回声跟读.command`。也可以把脚本拖到程序坞。
+
+**方式二：命令行**
+
 ```sh
 uv run python scripts/run.py            # API + Worker，同时托管 web/dist
 # 打开 http://127.0.0.1:8000
