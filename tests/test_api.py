@@ -241,7 +241,7 @@ def test_settings_profiles_masking_and_preservation(client):
     res = client.get("/api/settings")
     assert res.status_code == 200
     defaults = res.json()
-    assert defaults["transcription"]["backend"] == "qwen3-1.7b"
+    assert defaults["transcription"]["backend"] == "qwen3-0.6b"
     assert defaults["note_prefs"]["max_vocabulary"] == 20
     assert defaults["active_profile_id"] is None
 

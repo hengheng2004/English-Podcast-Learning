@@ -39,7 +39,7 @@ DEFAULT_SETTINGS: dict = {
     "llm_profiles": [],
     "active_profile_id": None,
     "transcription": {
-        "backend": "qwen3-1.7b",
+        "backend": "qwen3-0.6b",
         "locale": "auto",
         "cue": {
             "max_units": 16.0,

@@ -204,9 +204,11 @@ def run_process_job(job: dict[str, Any]) -> dict[str, Any]:
     lib = config.LIBRARY_DIR / episode_id
     lib.mkdir(parents=True, exist_ok=True)
     settings = load_settings()
-    backend_key = str((settings.get("transcription") or {}).get("backend") or "qwen3-1.7b")
+    from server.app.constants import DEFAULT_BACKEND
+
+    backend_key = str((settings.get("transcription") or {}).get("backend") or DEFAULT_BACKEND)
     if backend_key not in BACKENDS:
-        backend_key = "qwen3-1.7b"
+        backend_key = DEFAULT_BACKEND
     spec = BACKENDS[backend_key]
     asr_model = spec.get("model") or "SpeechTranscriber"
 

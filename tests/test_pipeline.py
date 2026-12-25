@@ -416,3 +416,32 @@ def test_regenerate_note_module_updates_only_that_module(outbox, llm, monkeypatc
     types = [e["type"] for e in events.list_events(eid)]
     assert types[-1] == "done"
     assert events.get_episode_row(eid)["status"] == "ready"
+
+
+def test_pipeline_manual_notes_mode_generates_on_demand(outbox, llm, monkeypatch):
+    eid = outbox
+    save_profile(llm)
+    update_settings({"note_prefs": {"auto_generate_all": False}})
+    monkeypatch.setattr(ingest, "transcribe_audio", lambda *a, **k: fake_transcript())
+
+    result = ingest.run_process_job({"id": 1, "episode_id": eid, "kind": "process"})
+    assert result["status"] == "partial"
+    assert llm.requests == []
+    episode = events.get_episode_row(eid)
+    assert episode["status"] == "partial" and episode["phase"] == "done"
+    with get_conn() as conn:
+        rows = {r["module"]: dict(r) for r in conn.execute("SELECT * FROM note_modules WHERE episode_id = ?", (eid,))}
+    assert rows == {}
+
+    # Generate modules one at a time via regenerate jobs (the detail page buttons).
+    for module in MODULES[:-1]:
+        res = ingest.run_regenerate_job({"id": 2, "episode_id": eid, "kind": "regenerate_note", "payload": {"module": module}})
+        assert res["status"] == "partial", module
+    assert events.get_episode_row(eid)["phase"] == "done"
+    # practice last -> now everything configured is ready
+    res = ingest.run_regenerate_job({"id": 3, "episode_id": eid, "kind": "regenerate_note", "payload": {"module": "practice"}})
+    assert res["status"] == "ready"
+    assert events.get_episode_row(eid)["status"] == "ready"
+    assert len(llm.requests) == len(MODULES)
+    practice_prompt = llm.requests[-1]["body"]["messages"][-1]["content"]
+    assert "本期已整理出的可复用表达" in practice_prompt

@@ -131,6 +131,11 @@ def generate_notes_for_episode(
         targets = [m for m in only_modules if m in MODULES]
     else:
         targets = [m for m in configured if m in MODULES]
+    # Manual mode: transcribe + caption only; each note module is generated on demand.
+    auto_generate = bool((settings.get("note_prefs") or {}).get("auto_generate_all", True))
+    if only_modules is None and not auto_generate:
+        status, statuses = _overall_note_status(episode_id, configured)
+        return {"status": status, "modules": statuses, "generated": []}
     # Practice always runs after the other modules.
     ordered_targets = [m for m in targets if m != "practice"] + (["practice"] if "practice" in targets else [])
 

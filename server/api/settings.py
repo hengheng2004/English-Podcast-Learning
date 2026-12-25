@@ -143,7 +143,9 @@ def put_settings(payload: dict[str, Any] = Body(...)):
         if not isinstance(raw, dict):
             raise HTTPException(status_code=400, detail="transcription 必须是对象")
         cur_tr = current.get("transcription") or {}
-        backend = str(raw.get("backend", cur_tr.get("backend", "qwen3-1.7b")))
+        from server.app.constants import DEFAULT_BACKEND
+
+        backend = str(raw.get("backend", cur_tr.get("backend", DEFAULT_BACKEND)))
         if backend not in BACKENDS:
             raise HTTPException(status_code=400, detail=f"未知的转写后端：{backend}")
         locale = str(raw.get("locale", cur_tr.get("locale", "auto")))

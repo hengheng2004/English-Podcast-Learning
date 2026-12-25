@@ -272,7 +272,11 @@ def _safe_filename(title: str, fallback: str = "podcast-study") -> str:
 
 
 def _attachment_headers(filename: str) -> dict[str, str]:
-    ascii_fallback = re.sub(r"[^A-Za-z0-9._-]+", "_", filename).strip("_") or "download"
+    ascii_fallback = re.sub(r"[^A-Za-z0-9._-]+", "_", filename).strip("_")
+    if re.fullmatch(r"\.?[A-Za-z0-9]*", ascii_fallback.lstrip("_")) or not re.search(r"[A-Za-z0-9]", ascii_fallback.split(".")[0]):
+        # Titles without ASCII characters (e.g. pure Chinese) fall back to a generic name.
+        suffix = Path(filename).suffix or ""
+        ascii_fallback = f"podcast-study{suffix}"
     return {
         "Content-Disposition": f"attachment; filename=\"{ascii_fallback}\"; filename*=UTF-8''{quote(filename)}",
         "Cache-Control": "no-store",

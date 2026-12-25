@@ -17,21 +17,10 @@ router = APIRouter()
 
 MODEL_SPECS: list[dict[str, Any]] = [
     {
-        "key": "qwen3-asr-1.7b",
-        "repo": "Qwen/Qwen3-ASR-1.7B",
-        "revision": "7278e1e70fe206f11671096ffdd38061171dd6e5",
-        "role": "默认识别模型（约 4.7 GB，精度更高）",
-        "setup_size": "1.7b",
-        "weights": {
-            "model-00001-of-00002.safetensors": 4_220_320_824,
-            "model-00002-of-00002.safetensors": 478_200_688,
-        },
-    },
-    {
         "key": "qwen3-asr-0.6b",
         "repo": "Qwen/Qwen3-ASR-0.6B",
         "revision": "5eb144179a02acc5e5ba31e748d22b0cf3e303b0",
-        "role": "快速识别模型（约 1.9 GB，内存约 1.2 GB）",
+        "role": "默认轻量识别模型（约 1.9 GB，内存约 1.2 GB）",
         "setup_size": "0.6b",
         "weights": {"model.safetensors": 1_876_091_704},
     },
@@ -42,6 +31,17 @@ MODEL_SPECS: list[dict[str, Any]] = [
         "role": "词/字级时间戳对齐器（必需）",
         "setup_size": None,
         "weights": {"model.safetensors": 1_835_544_544},
+    },
+    {
+        "key": "qwen3-asr-1.7b",
+        "repo": "Qwen/Qwen3-ASR-1.7B",
+        "revision": "7278e1e70fe206f11671096ffdd38061171dd6e5",
+        "role": "高精度识别模型（约 4.7 GB，加载内存峰值高，16 GB 机器慎用）",
+        "setup_size": "1.7b",
+        "weights": {
+            "model-00001-of-00002.safetensors": 4_220_320_824,
+            "model-00002-of-00002.safetensors": 478_200_688,
+        },
     },
 ]
 

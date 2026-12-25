@@ -2,10 +2,10 @@
 """Download / verify local model weights into ``<project>/models/hf-cache``.
 
 Usage:
-    uv run python scripts/setup_models.py --size 1.7b     # 默认识别模型（含对齐器）
-    uv run python scripts/setup_models.py --size 0.6b     # 快速识别模型 + 对齐器
-    uv run python scripts/setup_models.py --size all
-    uv run python scripts/setup_models.py --check         # 只校验，不联网
+    uv run python scripts/setup_models.py                # 轻量默认：0.6B 识别 + 对齐器（约 3.5 GB）
+    uv run python scripts/setup_models.py --size 1.7b    # 高精度 1.7B 识别模型 + 对齐器（内存峰值高）
+    uv run python scripts/setup_models.py --size 0.6b    # 同上，轻量组合
+    uv run python scripts/setup_models.py --check        # 只校验，不联网
 
 脚本可重复执行；huggingface_hub 会断点续传。若访问 Hugging Face 不畅：
     HF_ENDPOINT=https://hf-mirror.com uv run python scripts/setup_models.py --size 1.7b
@@ -268,7 +268,7 @@ def model_size(key: str) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="下载并校验本地语音模型到 models/hf-cache")
-    parser.add_argument("--size", choices=sorted(SIZES), default="1.7b", help="要下载的模型组合（默认 1.7b + 对齐器）")
+    parser.add_argument("--size", choices=sorted(SIZES), default="0.6b", help="要下载的模型组合（默认轻量 0.6b + 对齐器；1.7b / all 为可选）")
     parser.add_argument("--source", choices=["auto", "modelscope", "hf"], default="auto", help="下载源：auto（默认，ModelScope 优先，失败回退 Hugging Face）/ modelscope / hf")
     parser.add_argument("--check", action="store_true", help="只校验已下载的模型，不联网")
     parser.add_argument("--no-hash", action="store_true", help="校验时跳过 sha256（更快）")

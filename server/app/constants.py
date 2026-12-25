@@ -55,19 +55,21 @@ ID_PREFIX: dict[str, str] = {
 }
 
 # Transcription choices exposed in settings.
+# This 16 GB machine defaults to the lightweight 0.6B model (about 1.2 GB RAM);
+# the larger 1.7B model stays selectable for users who want maximum accuracy.
 BACKENDS: dict[str, dict] = {
-    "qwen3-1.7b": {
-        "label": "Qwen3-ASR-1.7B + ForcedAligner",
-        "description": "默认。精度最高，支持中英混说，约 3.4 GB 内存。",
-        "engine": "qwen3",
-        "model": "Qwen/Qwen3-ASR-1.7B",
-        "aligner": "Qwen/Qwen3-ForcedAligner-0.6B",
-    },
     "qwen3-0.6b": {
         "label": "Qwen3-ASR-0.6B + ForcedAligner",
-        "description": "更快更省内存（约 1.2 GB），精度略低；支持中英混说。",
+        "description": "默认（轻量）。约 1.2 GB 内存，速度快；支持中英混说，精度略低于 1.7B。",
         "engine": "qwen3",
         "model": "Qwen/Qwen3-ASR-0.6B",
+        "aligner": "Qwen/Qwen3-ForcedAligner-0.6B",
+    },
+    "qwen3-1.7b": {
+        "label": "Qwen3-ASR-1.7B + ForcedAligner",
+        "description": "高精度（约 3.4 GB 内存，加载峰值高；16 GB 机器建议先关闭其他大内存应用）。",
+        "engine": "qwen3",
+        "model": "Qwen/Qwen3-ASR-1.7B",
         "aligner": "Qwen/Qwen3-ForcedAligner-0.6B",
     },
     "apple-en": {
@@ -80,7 +82,7 @@ BACKENDS: dict[str, dict] = {
     },
 }
 
-DEFAULT_BACKEND = "qwen3-1.7b"
+DEFAULT_BACKEND = "qwen3-0.6b"
 PROMPT_VERSION = "v1"
 
 # Chunking limits for Qwen3-ForcedAligner (it performs best on <= 300 s of audio).
