@@ -80,6 +80,7 @@ interface PlayerStore extends PlayerPrefs {
   shadowing: boolean
   shadowPlaysDone: number
   shadowWait: ShadowWaitState | null
+  playbackError: string | null
 
   initEpisode: (episodeId: string, cues: Cue[], durationMs: number) => void
   clearEpisode: () => void
@@ -101,6 +102,7 @@ interface PlayerStore extends PlayerPrefs {
   setShadowWaitSec: (seconds: number) => void
   setShadowRatio: (ratio: number) => void
   setShadowWait: (wait: ShadowWaitState | null) => void
+  setPlaybackError: (message: string | null) => void
   resetLoopsForSeek: () => void
 }
 
@@ -137,6 +139,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
     shadowing: false,
     shadowPlaysDone: 0,
     shadowWait: null,
+    playbackError: null,
 
     initEpisode: (episodeId, cues, durationMs) => {
       const s = get()
@@ -153,6 +156,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
         shadowing: false,
         shadowPlaysDone: 0,
         shadowWait: null,
+        playbackError: null,
         rate: s.rate,
       })
     },
@@ -171,6 +175,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
         shadowing: false,
         shadowPlaysDone: 0,
         shadowWait: null,
+        playbackError: null,
       })
     },
 
@@ -272,6 +277,9 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
       persistPrefs()
     },
     setShadowWait: (wait) => set({ shadowWait: wait }),
+    setPlaybackError: (message) => {
+      if (get().playbackError !== message) set({ playbackError: message })
+    },
 
     resetLoopsForSeek: () => {
       const s = get()

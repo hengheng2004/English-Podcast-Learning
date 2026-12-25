@@ -102,8 +102,8 @@ export function ProgressBar() {
   }
 
   const pct = (ms: number) => (durationMs > 0 ? clamp((ms / durationMs) * 100, 0, 100) : 0)
-  // Avoid thousands of tick nodes on very long transcripts.
-  const tickStep = cues.length > 420 ? Math.ceil(cues.length / 420) : 1
+  // Avoid thousands of tick nodes (and a crowded bar) on long transcripts.
+  const tickStep = cues.length > 160 ? Math.ceil(cues.length / 160) : 1
   const ticks = cues.filter((_, index) => index % tickStep === 0)
 
   return (

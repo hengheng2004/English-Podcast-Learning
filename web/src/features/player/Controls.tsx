@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import {
+  AlertTriangle,
   Mic,
   Pause,
   Play,
@@ -26,6 +27,7 @@ import {
   nextCue,
   prevCue,
   replayCurrentCue,
+  retryPlayback,
   seekBy,
   setAbPoint,
   setRate,
@@ -106,9 +108,25 @@ export function Controls({ favoriteCue, onToggleFavoriteCue, favoriteDisabled }:
   const shadowWait = usePlayerStore((s) => s.shadowWait)
   const hasCues = usePlayerStore((s) => s.cues.length > 0)
   const durationMs = usePlayerStore((s) => s.durationMs)
+  const playbackError = usePlayerStore((s) => s.playbackError)
 
   return (
     <div className="relative z-10 shrink-0 px-4 pb-4 pt-2 sm:px-6 sm:pb-5">
+      {playbackError && (
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#ff9d8a]/25 bg-[#b23a3a]/25 px-3 py-2 text-[11.5px] text-[#ffd3c8]">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <AlertTriangle className="size-3.5 shrink-0" />
+            <span className="min-w-0">{playbackError}</span>
+          </span>
+          <button
+            type="button"
+            onClick={retryPlayback}
+            className="shrink-0 rounded-full bg-white/12 px-2.5 py-1 font-medium text-white transition hover:bg-white/22"
+          >
+            重新加载音频
+          </button>
+        </div>
+      )}
       <ProgressBar />
 
       {/* Transport row */}

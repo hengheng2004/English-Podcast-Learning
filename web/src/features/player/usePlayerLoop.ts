@@ -64,8 +64,11 @@ export function usePlayerLoop(active: boolean) {
       if (!s.shadowWait && s.isPlaying !== playing) s.setPlaying(playing)
       const d = player.durationMs
       if (d > 0 && Math.abs(d - s.durationMs) > 250) s.setDuration(d)
+      const err = player.lastError
+      if (s.playbackError !== err) s.setPlaybackError(err)
     }
     const off = player.on(onEngineState)
+    const watch = { lastT: -1, lastMove: performance.now(), recoveries: 0, lastRecover: 0 }
 
     const finishWait = (wait: ShadowWaitRuntime, cueIndex: number) => {
       const s = usePlayerStore.getState()
@@ -113,6 +116,36 @@ export function usePlayerLoop(active: boolean) {
 
       const playingNow = !player.isPaused
       if (!playerRuntime.waiting && playingNow !== s.isPlaying) s.setPlaying(playingNow)
+
+      // --- Stall watchdog: media element is "playing" but the clock is frozen --
+      // (transient network/disk hiccup, aborted range request, decode stall)
+      if (playingNow) {
+        const now = performance.now()
+        if (Math.abs(t - watch.lastT) > 60) {
+          watch.lastT = t
+          watch.lastMove = now
+          if (watch.recoveries > 0 && now - watch.lastRecover > 15000) watch.recoveries = 0
+        } else if (!playerRuntime.waiting && !player.audio.ended) {
+          const stalledFor = now - watch.lastMove
+          if (stalledFor > 4000 && player.audio.readyState < 3) {
+            if (watch.recoveries < 2) {
+              watch.recoveries += 1
+              watch.lastRecover = now
+              watch.lastT = -1
+              watch.lastMove = now
+              const fallback = (cues[cueIndex]?.start_ms ?? 0) + 10
+              player.recover(t > 100 ? t : fallback, true)
+              return
+            }
+            if (s.playbackError !== '音频播放卡住，请点击「重新加载音频」') {
+              s.setPlaybackError('音频播放卡住，请点击「重新加载音频」')
+            }
+          }
+        }
+      } else {
+        watch.lastT = t
+        watch.lastMove = performance.now()
+      }
 
       if (cueIndex < 0) return
       const cue = cues[cueIndex]

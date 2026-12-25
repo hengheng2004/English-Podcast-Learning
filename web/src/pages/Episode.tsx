@@ -235,6 +235,7 @@ export default function EpisodePage() {
         shadowing: false,
         shadowPlaysDone: 0,
         shadowWait: null,
+        playbackError: null,
       })
     }
   }, [id])

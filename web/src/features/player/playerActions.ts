@@ -193,3 +193,12 @@ export function restartCueFromMs(ms: number) {
 export function isAudioPlaying(): boolean {
   return !player.isPaused
 }
+
+/** Manual recovery for the "重新加载音频" banner. */
+export function retryPlayback() {
+  const store = usePlayerStore.getState()
+  store.setPlaybackError(null)
+  const cueStart = store.cues[Math.max(0, store.activeCueIndex || 0)]?.start_ms ?? 0
+  const position = player.currentMs > 300 ? player.currentMs : cueStart
+  player.recover(position, true)
+}
