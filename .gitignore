@@ -1,0 +1,31 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Node
+node_modules/
+web/dist/
+*.tsbuildinfo
+
+# Local runtime data
+data/
+models/
+bin/shadow-apple-speech
+.env
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+
+# Handover bundle weights (large, provided externally)
+podcast-study-handover/models/hf-cache/
+podcast-study-handover/reference/podcast-shadow/.venv/
+
+# Logs
+*.log
+logs/
