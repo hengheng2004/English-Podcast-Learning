@@ -1,0 +1,489 @@
+{
+  "schema": "shadow.cues.v1",
+  "options": {
+    "max_units": 16.0,
+    "max_duration_ms": 9000,
+    "pause_ms": 600,
+    "clause_break_min_units": 8.0
+  },
+  "cue_count": 9,
+  "cues": [
+    {
+      "index": 1,
+      "start_ms": 0,
+      "end_ms": 2340,
+      "duration_ms": 2340,
+      "text": "Welcome back to the Daily English podcast.",
+      "words": [
+        {
+          "text": "Welcome",
+          "start_ms": 0,
+          "end_ms": 480,
+          "confidence": 0.998
+        },
+        {
+          "text": "back",
+          "start_ms": 480,
+          "end_ms": 660,
+          "confidence": 0.998
+        },
+        {
+          "text": "to",
+          "start_ms": 660,
+          "end_ms": 780,
+          "confidence": 0.999
+        },
+        {
+          "text": "the",
+          "start_ms": 780,
+          "end_ms": 900,
+          "confidence": 0.899
+        },
+        {
+          "text": "Daily",
+          "start_ms": 900,
+          "end_ms": 1200,
+          "confidence": 0.786
+        },
+        {
+          "text": "English",
+          "start_ms": 1200,
+          "end_ms": 1440,
+          "confidence": 0.991
+        },
+        {
+          "text": "podcast.",
+          "start_ms": 1440,
+          "end_ms": 2340,
+          "confidence": 0.912
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "start_ms": 2520,
+      "end_ms": 6660,
+      "duration_ms": 4140,
+      "text": "Today we are talking about how to practice shadowing with real conversations.",
+      "words": [
+        {
+          "text": "Today",
+          "start_ms": 2520,
+          "end_ms": 2820,
+          "confidence": 0.982
+        },
+        {
+          "text": "we",
+          "start_ms": 2820,
+          "end_ms": 3180,
+          "confidence": 0.998
+        },
+        {
+          "text": "are",
+          "start_ms": 3180,
+          "end_ms": 3300,
+          "confidence": 0.582
+        },
+        {
+          "text": "talking",
+          "start_ms": 3300,
+          "end_ms": 3480,
+          "confidence": 0.997
+        },
+        {
+          "text": "about",
+          "start_ms": 3480,
+          "end_ms": 3720,
+          "confidence": 0.999
+        },
+        {
+          "text": "how",
+          "start_ms": 3720,
+          "end_ms": 4020,
+          "confidence": 0.998
+        },
+        {
+          "text": "to",
+          "start_ms": 4020,
+          "end_ms": 4200,
+          "confidence": 0.998
+        },
+        {
+          "text": "practice",
+          "start_ms": 4200,
+          "end_ms": 4440,
+          "confidence": 0.996
+        },
+        {
+          "text": "shadowing",
+          "start_ms": 4440,
+          "end_ms": 5220,
+          "confidence": 0.973
+        },
+        {
+          "text": "with",
+          "start_ms": 5220,
+          "end_ms": 5400,
+          "confidence": 0.979
+        },
+        {
+          "text": "real",
+          "start_ms": 5400,
+          "end_ms": 5580,
+          "confidence": 0.923
+        },
+        {
+          "text": "conversations.",
+          "start_ms": 5580,
+          "end_ms": 6660,
+          "confidence": 0.752
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "start_ms": 6840,
+      "end_ms": 10320,
+      "duration_ms": 3480,
+      "text": "Shadowing means listening to a sentence and repeating it immediately,",
+      "words": [
+        {
+          "text": "Shadowing",
+          "start_ms": 6840,
+          "end_ms": 7500,
+          "confidence": 0.804
+        },
+        {
+          "text": "means",
+          "start_ms": 7500,
+          "end_ms": 7800,
+          "confidence": 0.999
+        },
+        {
+          "text": "listening",
+          "start_ms": 7800,
+          "end_ms": 8040,
+          "confidence": 1.0
+        },
+        {
+          "text": "to",
+          "start_ms": 8040,
+          "end_ms": 8280,
+          "confidence": 0.999
+        },
+        {
+          "text": "a",
+          "start_ms": 8280,
+          "end_ms": 8460,
+          "confidence": 0.998
+        },
+        {
+          "text": "sentence",
+          "start_ms": 8460,
+          "end_ms": 8820,
+          "confidence": 0.999
+        },
+        {
+          "text": "and",
+          "start_ms": 8820,
+          "end_ms": 9060,
+          "confidence": 0.998
+        },
+        {
+          "text": "repeating",
+          "start_ms": 9060,
+          "end_ms": 9480,
+          "confidence": 1.0
+        },
+        {
+          "text": "it",
+          "start_ms": 9480,
+          "end_ms": 9600,
+          "confidence": 1.0
+        },
+        {
+          "text": "immediately,",
+          "start_ms": 9600,
+          "end_ms": 10320,
+          "confidence": 0.995
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "start_ms": 10320,
+      "end_ms": 12780,
+      "duration_ms": 2460,
+      "text": "copying the speaker's rhythm and intonation.",
+      "words": [
+        {
+          "text": "copying",
+          "start_ms": 10320,
+          "end_ms": 11100,
+          "confidence": 0.994
+        },
+        {
+          "text": "the",
+          "start_ms": 11100,
+          "end_ms": 11280,
+          "confidence": 0.999
+        },
+        {
+          "text": "speaker's",
+          "start_ms": 11280,
+          "end_ms": 11820,
+          "confidence": 0.975
+        },
+        {
+          "text": "rhythm",
+          "start_ms": 11820,
+          "end_ms": 12060,
+          "confidence": 0.999
+        },
+        {
+          "text": "and",
+          "start_ms": 12060,
+          "end_ms": 12180,
+          "confidence": 0.998
+        },
+        {
+          "text": "intonation.",
+          "start_ms": 12180,
+          "end_ms": 12780,
+          "confidence": 0.975
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "start_ms": 12960,
+      "end_ms": 14700,
+      "duration_ms": 1740,
+      "text": "Let's begin with a short example.",
+      "words": [
+        {
+          "text": "Let's",
+          "start_ms": 12960,
+          "end_ms": 13440,
+          "confidence": 0.945
+        },
+        {
+          "text": "begin",
+          "start_ms": 13440,
+          "end_ms": 13680,
+          "confidence": 0.999
+        },
+        {
+          "text": "with",
+          "start_ms": 13680,
+          "end_ms": 13800,
+          "confidence": 0.998
+        },
+        {
+          "text": "a",
+          "start_ms": 13800,
+          "end_ms": 13980,
+          "confidence": 0.935
+        },
+        {
+          "text": "short",
+          "start_ms": 13980,
+          "end_ms": 14100,
+          "confidence": 0.999
+        },
+        {
+          "text": "example.",
+          "start_ms": 14100,
+          "end_ms": 14700,
+          "confidence": 0.954
+        }
+      ]
+    },
+    {
+      "index": 6,
+      "start_ms": 15120,
+      "end_ms": 17460,
+      "duration_ms": 2340,
+      "text": "I used to think that fluency was about speed,",
+      "words": [
+        {
+          "text": "I",
+          "start_ms": 15120,
+          "end_ms": 15420,
+          "confidence": 0.999
+        },
+        {
+          "text": "used",
+          "start_ms": 15420,
+          "end_ms": 15540,
+          "confidence": 0.769
+        },
+        {
+          "text": "to",
+          "start_ms": 15540,
+          "end_ms": 15720,
+          "confidence": 0.997
+        },
+        {
+          "text": "think",
+          "start_ms": 15720,
+          "end_ms": 15840,
+          "confidence": 0.999
+        },
+        {
+          "text": "that",
+          "start_ms": 15840,
+          "end_ms": 16020,
+          "confidence": 0.997
+        },
+        {
+          "text": "fluency",
+          "start_ms": 16020,
+          "end_ms": 16560,
+          "confidence": 0.997
+        },
+        {
+          "text": "was",
+          "start_ms": 16560,
+          "end_ms": 16740,
+          "confidence": 0.998
+        },
+        {
+          "text": "about",
+          "start_ms": 16740,
+          "end_ms": 16860,
+          "confidence": 0.999
+        },
+        {
+          "text": "speed,",
+          "start_ms": 16860,
+          "end_ms": 17460,
+          "confidence": 0.914
+        }
+      ]
+    },
+    {
+      "index": 7,
+      "start_ms": 17460,
+      "end_ms": 19500,
+      "duration_ms": 2040,
+      "text": "but now I know it's about control.",
+      "words": [
+        {
+          "text": "but",
+          "start_ms": 17460,
+          "end_ms": 17940,
+          "confidence": 0.795
+        },
+        {
+          "text": "now",
+          "start_ms": 17940,
+          "end_ms": 18120,
+          "confidence": 0.998
+        },
+        {
+          "text": "I",
+          "start_ms": 18120,
+          "end_ms": 18360,
+          "confidence": 0.999
+        },
+        {
+          "text": "know",
+          "start_ms": 18360,
+          "end_ms": 18480,
+          "confidence": 0.999
+        },
+        {
+          "text": "it's",
+          "start_ms": 18480,
+          "end_ms": 18780,
+          "confidence": 0.996
+        },
+        {
+          "text": "about",
+          "start_ms": 18780,
+          "end_ms": 18840,
+          "confidence": 0.999
+        },
+        {
+          "text": "control.",
+          "start_ms": 18840,
+          "end_ms": 19500,
+          "confidence": 0.981
+        }
+      ]
+    },
+    {
+      "index": 8,
+      "start_ms": 19680,
+      "end_ms": 20400,
+      "duration_ms": 720,
+      "text": "Great job.",
+      "words": [
+        {
+          "text": "Great",
+          "start_ms": 19680,
+          "end_ms": 19980,
+          "confidence": 0.923
+        },
+        {
+          "text": "job.",
+          "start_ms": 19980,
+          "end_ms": 20400,
+          "confidence": 0.91
+        }
+      ]
+    },
+    {
+      "index": 9,
+      "start_ms": 20580,
+      "end_ms": 21900,
+      "duration_ms": 1320,
+      "text": "Let's try it one more time.",
+      "words": [
+        {
+          "text": "Let's",
+          "start_ms": 20580,
+          "end_ms": 21060,
+          "confidence": 0.925
+        },
+        {
+          "text": "try",
+          "start_ms": 21060,
+          "end_ms": 21120,
+          "confidence": 0.999
+        },
+        {
+          "text": "it",
+          "start_ms": 21120,
+          "end_ms": 21360,
+          "confidence": 0.998
+        },
+        {
+          "text": "one",
+          "start_ms": 21360,
+          "end_ms": 21540,
+          "confidence": 0.998
+        },
+        {
+          "text": "more",
+          "start_ms": 21540,
+          "end_ms": 21660,
+          "confidence": 0.999
+        },
+        {
+          "text": "time.",
+          "start_ms": 21660,
+          "end_ms": 21900,
+          "confidence": 0.93
+        }
+      ]
+    }
+  ],
+  "source": {
+    "backend": "apple",
+    "model": "SpeechTranscriber",
+    "locale": "en_US",
+    "audio_path": "/Users/hengheng/Documents/默认项目/podcast-shadow/examples/audio/sample-en.aiff"
+  }
+}
