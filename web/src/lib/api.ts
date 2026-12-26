@@ -112,7 +112,7 @@ export function regenerateNote(id: string, module: string): Promise<{ ok: boolea
   return apiFetch(`/api/episodes/${id}/notes/${module}/regenerate`, { method: 'POST' })
 }
 
-export type ExportFormat = 'srt' | 'vtt' | 'md' | 'zip' | 'txt' | 'plain'
+export type ExportFormat = 'srt' | 'vtt' | 'md' | 'zip' | 'txt' | 'plain' | 'transcript-md'
 
 export function exportUrl(id: string, fmt: ExportFormat): string {
   return `/api/episodes/${id}/export/${fmt}`

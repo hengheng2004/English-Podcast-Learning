@@ -274,20 +274,15 @@ def _ends_sentence_for_transcript(text: str) -> bool:
     return bool(stripped) and stripped[-1] in _TRANSCRIPT_SENTENCE_END
 
 
-def build_transcript_text(
-    episode: dict[str, Any],
-    cues_doc: dict[str, Any],
-    *,
-    timestamps: bool = True,
-) -> str:
-    """Readable 原稿 (manuscript): merge fragmented cues back into sentences.
+def build_transcript_sentences(cues_doc: dict[str, Any]) -> list[dict[str, Any]]:
+    """Merge fragmented cues back into complete sentences (for 原稿 downloads).
 
-    Each line is one complete sentence (cues split mid-sentence are joined back
-    with smart CJK/Latin spacing). Safety caps flush overlong runs so a missing
-    punctuation stretch never becomes one enormous line.
+    A sentence ends at sentence punctuation (with optional closing quotes) or,
+    as a safety cap, when a run reaches 600 chars / 30 s without punctuation —
+    e.g. a missing full stop never turns into one enormous line.
     """
     cues = cues_doc.get("cues") or []
-    lines: list[str] = []
+    sentences: list[dict[str, Any]] = []
     parts: list[str] = []
     start_ms: int | None = None
     end_ms: int | None = None
@@ -298,8 +293,7 @@ def build_transcript_text(
             return
         text = join_tokens(parts).strip()
         if text:
-            prefix = f"[{clock(start_ms or 0)}] " if timestamps else ""
-            lines.append(prefix + text)
+            sentences.append({"start_ms": int(start_ms or 0), "end_ms": int(end_ms or 0), "text": text})
         parts = []
         start_ms = None
         end_ms = None
@@ -320,20 +314,57 @@ def build_transcript_text(
         ):
             flush()
     flush()
+    return sentences
 
-    title = str(episode.get("title") or "播客原稿").strip() or "播客原稿"
+
+def _transcript_title(episode: dict[str, Any]) -> str:
+    return str(episode.get("title") or "播客原稿").strip() or "播客原稿"
+
+
+def _transcript_meta(episode: dict[str, Any], sentence_count: int) -> str:
     duration_ms = int(episode.get("duration_ms") or 0)
     model = episode.get("asr_model") or episode.get("backend") or ""
     meta: list[str] = []
     if duration_ms > 0:
         meta.append(f"时长 {clock(duration_ms)}")
-    meta.append(f"{len(lines)} 句")
+    meta.append(f"{sentence_count} 句")
     if model:
         meta.append(f"转写 {model}")
     meta.append(f"导出 {events.now_iso()[:10]}")
+    return " · ".join(meta)
 
-    header = [title, "", " · ".join(meta), ""]
+
+def build_transcript_text(
+    episode: dict[str, Any],
+    cues_doc: dict[str, Any],
+    *,
+    timestamps: bool = True,
+) -> str:
+    """Readable 原稿 (TXT manuscript), optionally prefixed with [mm:ss] per sentence."""
+    sentences = build_transcript_sentences(cues_doc)
+    lines = [
+        (f"[{clock(sentence['start_ms'])}] " if timestamps else "") + sentence["text"]
+        for sentence in sentences
+    ]
+    header = [_transcript_title(episode), "", _transcript_meta(episode, len(sentences)), ""]
     return "\n".join(header + lines).rstrip() + "\n"
+
+
+def build_transcript_markdown(episode: dict[str, Any], cues_doc: dict[str, Any]) -> str:
+    """Readable 原稿 as Markdown: heading, meta blockquote, one timestamped bullet per sentence."""
+    sentences = build_transcript_sentences(cues_doc)
+    lines = [
+        f"# {_transcript_title(episode)}",
+        "",
+        f"> {_transcript_meta(episode, len(sentences))}",
+        "",
+    ]
+    if sentences:
+        for sentence in sentences:
+            lines.append(f"- [{clock(sentence['start_ms'])}] {sentence['text']}")
+    else:
+        lines.append("_（暂无转写内容）_")
+    return "\n".join(lines).rstrip() + "\n"
 
 
 def _safe_filename(title: str, fallback: str = "podcast-study") -> str:
@@ -361,8 +392,11 @@ def _attachment_headers(filename: str) -> dict[str, str]:
 @router.get("/episodes/{episode_id}/export/{fmt}")
 def export_episode(episode_id: str, fmt: str):
     fmt = fmt.lower()
-    if fmt not in {"srt", "vtt", "md", "zip", "txt", "plain"}:
-        raise HTTPException(status_code=400, detail="支持的导出格式：srt / vtt / md / zip / txt / plain")
+    if fmt not in {"srt", "vtt", "md", "zip", "txt", "plain", "transcript-md"}:
+        raise HTTPException(
+            status_code=400,
+            detail="支持的导出格式：srt / vtt / md / zip / txt / plain / transcript-md",
+        )
     episode, cues_doc, lib = _load_library(episode_id)
     cues = _cue_objects(cues_doc)
     base = _safe_filename(str(episode.get("title") or ""))
@@ -398,6 +432,14 @@ def export_episode(episode_id: str, fmt: str):
             headers=_attachment_headers(filename),
         )
 
+    if fmt == "transcript-md":
+        manuscript_md = build_transcript_markdown(episode, cues_doc)
+        return Response(
+            content=manuscript_md.encode("utf-8"),
+            media_type="text/markdown; charset=utf-8",
+            headers=_attachment_headers(f"{base}-原稿.md"),
+        )
+
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         audio = lib / "audio.m4a"
@@ -407,6 +449,7 @@ def export_episode(episode_id: str, fmt: str):
         archive.writestr("shadow.srt", to_srt(cues))
         archive.writestr("shadow.vtt", to_vtt(cues))
         archive.writestr("transcript.txt", build_transcript_text(episode, cues_doc, timestamps=True))
+        archive.writestr("transcript.md", build_transcript_markdown(episode, cues_doc))
         notes_payload = {
             "episode_id": episode_id,
             "title": episode.get("title"),

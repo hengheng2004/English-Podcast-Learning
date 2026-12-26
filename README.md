@@ -16,7 +16,7 @@
 | 里程碑 | 状态 | 说明 |
 |---|---|---|
 | **P1 核心闭环** | ✅ 完成 | 上传/处理管线（ffmpeg → Qwen3-ASR + ForcedAligner → 切句 → 7 模块笔记）、首页历史、详情页（滚动字幕 + 播放/seek/倍速/单句循环/A-B/自动暂停跟读 + 7 模块笔记 + 目录 + 锚点跳转）、SQLite 持久化、设置页（多 LLM Profile + 测试连接 + 转写后端 + 笔记偏好 + 存储） |
-| **P2 体验完善** | ✅ 基本完成 | SSE 实时进度与断线重连、失败阶段重试、单模块重新生成、导出原稿 TXT（带时间戳 / 纯文本）、SRT / VTT / Markdown / ZIP、标题搜索与排序、逐词高亮、快捷键、双语切换、单句/A-B 循环次数、收藏、长播客压缩策略、封面抽帧 |
+| **P2 体验完善** | ✅ 基本完成 | SSE 实时进度与断线重连、失败阶段重试、单模块重新生成、导出原稿 Markdown（`.md`）与 TXT（带时间戳 / 纯文本）、SRT / VTT / Markdown 笔记 / ZIP、标题搜索与排序、逐词高亮、快捷键、双语切换、单句/A-B 循环次数、收藏、长播客压缩策略、封面抽帧 |
 | **P3 学习闭环** | ◐ 部分 | 复习页已做「收藏汇总 + 按模块筛选 + 回到原句」；SRS 间隔重复、录音对比跟读、说话人分离、PWA 未做 |
 
 **实测记录（本机 Apple M6 / 16 GB / macOS 27）**
@@ -122,7 +122,7 @@ uv run python scripts/mock_llm_server.py --port 18081
 - 快捷键（输入框/弹窗聚焦时不触发）：`Space` 播放暂停、`←/→` ±5s、`↑/↓` 上/下一句、`R` 重播本句、`L` 单句循环、`S` 跟读模式、`[` / `]` 减速/加速一档；`Esc` 关闭弹窗。
 - 进度保存：`localStorage` 每秒写 + 服务端节流 PATCH（每 5 秒 / 暂停时 / 页面隐藏或离开时 `keepalive`）；再次进入自动定位到上次所在句附近；支持 `?cue=c012` 直接定位。
 - 右侧笔记：粘性目录（7 模块 + 数量/生成中/失败状态，scrollspy 高亮，平滑滚动）、`双语 | 仅中文 | 仅英文` 全局切换；`overview` 摘要/标签/难度估计（注明「AI 估计，仅供参考」）/章节跳转；`vocabulary / phrases / expressions / hard_sentences / culture / practice` 卡片按模块专门排版；每条都有原文引用、`▶ 0:07` 时间戳、循环此句、收藏星标；已校验锚点才显示跳转。
-- 处理过程：右侧步骤进度卡（音频提取 → 转写 → 对齐与切句 → 生成笔记 x/7）、各模块就绪后逐个出现、单模块失败只在模块内显示错误 + 重试；顶部「重新生成笔记」下拉可指定任意模块重生成；「导出」下拉含 **原稿 TXT（带时间戳 / 纯文本，按句整理）**、SRT / WebVTT / Markdown 笔记、ZIP（音频 + 原稿 + 字幕 + 笔记 JSON + 转写/跟读句）。
+- 处理过程：右侧步骤进度卡（音频提取 → 转写 → 对齐与切句 → 生成笔记 x/7）、各模块就绪后逐个出现、单模块失败只在模块内显示错误 + 重试；顶部「重新生成笔记」下拉可指定任意模块重生成；「导出」下拉含 **原稿 Markdown（`.md`）**、**原稿 TXT（带时间戳 / 纯文本，按句整理）**、SRT / WebVTT / Markdown 学习笔记、ZIP（音频 + 原稿 TXT/MD + 字幕 + 笔记 JSON + 转写/跟读句）。
 - 移动端：顶部「字幕 / 笔记」切换，笔记视图底部常驻迷你播放条。
 
 **设置页 `/settings`**
@@ -188,7 +188,7 @@ Worker: extracting → transcribing → aligning → generating_notes → done
 | GET | `/api/episodes/{id}/notes` | 7 个模块的状态、内容、模型、错误 |
 | POST | `/api/episodes/{id}/notes/{module}/regenerate` | 单模块重新生成 |
 | GET | `/api/episodes/{id}/audio` / `cover` | 支持 `Range`/`206` 的音频 / 封面 |
-| GET | `/api/episodes/{id}/export/{srt,vtt,md,zip,txt,plain}` | 导出：SRT / WebVTT / Markdown 笔记 / ZIP（含 `transcript.txt` 原稿）/ **原稿 TXT**（`txt` 带 `[mm:ss]` 时间戳、`plain` 纯文本；把被切碎的跟读句按标点重新并成完整句子，一行一句） |
+| GET | `/api/episodes/{id}/export/{srt,vtt,md,zip,txt,plain,transcript-md}` | 导出：SRT / WebVTT / Markdown 学习笔记（`md`）/ ZIP（含 `transcript.txt`、`transcript.md` 原稿）/ **原稿 TXT**（`txt` 带 `[mm:ss]` 时间戳、`plain` 纯文本）/ **原稿 Markdown**（`transcript-md`：`# 标题` + 元信息引用 + 每句一条带时间戳的列表项）；原稿均把被切碎的跟读句按标点合并回完整句子 |
 | GET / PUT | `/api/settings` | 设置（API Key 脱敏；PUT 时脱敏占位/留空表示保留原 Key） |
 | POST | `/api/settings/llm/test` | 用草稿或已存 Profile 做最小连通性测试 |
 | GET | `/api/system/models` / `storage` | 模型就绪状态、后端可用性、存储占用 |

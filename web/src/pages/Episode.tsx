@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import {
   AlertTriangle,
   ArrowLeft,
+  BookOpenText,
   ChevronDown,
   Download,
   FileText,
@@ -618,6 +619,12 @@ export default function EpisodePage() {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="min-w-[15rem]">
                 <DropdownMenuLabel>原稿（按句整理）</DropdownMenuLabel>
+                <DropdownMenuItem asChild>
+                  <a href={exportUrl(id, 'transcript-md')} download>
+                    <BookOpenText className="size-4" />
+                    <span className="flex-1">原稿 Markdown（.md）</span>
+                  </a>
+                </DropdownMenuItem>
                 <DropdownMenuItem asChild>
                   <a href={exportUrl(id, 'txt')} download>
                     <FileText className="size-4" />

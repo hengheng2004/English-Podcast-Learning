@@ -387,11 +387,12 @@ def test_exports_srt_vtt_md_zip(client):
     assert zres.status_code == 200
     archive = zipfile.ZipFile(io.BytesIO(zres.content))
     names = set(archive.namelist())
-    assert {"audio.m4a", "transcript.txt", "shadow.md", "shadow.srt", "shadow.vtt", "notes.json", "transcript.json", "cues.json"} <= names
+    assert {"audio.m4a", "transcript.txt", "transcript.md", "shadow.md", "shadow.srt", "shadow.vtt", "notes.json", "transcript.json", "cues.json"} <= names
     notes = json.loads(archive.read("notes.json"))
     assert len(notes["modules"]) == 7
     assert archive.read("audio.m4a") == b"0123456789"
     assert "[0:00] Hello world." in archive.read("transcript.txt").decode("utf-8")
+    assert "- [0:02] This is a test." in archive.read("transcript.md").decode("utf-8")
     assert client.get(f"/api/episodes/{eid}/export/pdf").status_code == 400
     # not transcribed yet
     eid2 = upload(client, "x.mp3", b"x").json()["id"]
@@ -442,9 +443,25 @@ def test_export_transcript_txt_and_plain_merges_split_cues(client):
     assert plain_body == ["Hello world. How are you?” she asked.", "Trailing fragment"]
     assert "[0:00]" not in plain
 
+    res_md = client.get(f"/api/episodes/{eid}/export/transcript-md")
+    assert res_md.status_code == 200
+    assert res_md.headers["content-type"].startswith("text/markdown")
+    assert 'filename="podcast-study.md"' in res_md.headers["content-disposition"]
+    assert "%E5%8E%9F%E7%A8%BF.md" in res_md.headers["content-disposition"]
+    md_lines = res_md.content.decode("utf-8").splitlines()
+    assert md_lines[0] == "# 测试播客"
+    assert md_lines[1] == ""
+    assert md_lines[2].startswith("> 时长 1:06:40") and "2 句" in md_lines[2] and "Qwen/Qwen3-ASR-0.6B" in md_lines[2]
+    bullets = [line for line in md_lines if line.startswith("- ")]
+    assert bullets == [
+        "- [0:00] Hello world. How are you?” she asked.",
+        "- [1:01:20] Trailing fragment",
+    ], bullets
+
     # episodes without a transcript still 404
     eid2 = upload(client, "nope.mp3", b"x").json()["id"]
     assert client.get(f"/api/episodes/{eid2}/export/txt").status_code == 404
+    assert client.get(f"/api/episodes/{eid2}/export/transcript-md").status_code == 404
 
 
 def test_sse_snapshot_events_and_last_event_id(client):
