@@ -60,18 +60,26 @@ else
 
   say "正在启动后台服务（API + Worker）…"
 
-  nohup "$DIR/.venv/bin/python" -m uvicorn server.app.main:app \
-    --host 127.0.0.1 --port "$PORT" >> "$LOG_DIR/api.log" 2>&1 &
-  echo $! > "$RUN_DIR/api.pid"
+  # Start each service in its own session (start_new_session) so it keeps running
+  # after the terminal closes or the launching process group receives signals.
+  PY="$DIR/.venv/bin/python"
+  SPAWN="$DIR/scripts/spawn_detached.py"
+  pid=$("$PY" "$SPAWN" "$LOG_DIR/api.log" "$PY" -m uvicorn server.app.main:app --host 127.0.0.1 --port "$PORT") || {
+    say "✗ API 启动失败，查看 $LOG_DIR/api.log"
+    exit 1
+  }
+  echo "$pid" > "$RUN_DIR/api.pid"
 
-  nohup "$DIR/.venv/bin/python" -m server.worker >> "$LOG_DIR/worker.log" 2>&1 &
-  echo $! > "$RUN_DIR/worker.pid"
+  pid=$("$PY" "$SPAWN" "$LOG_DIR/worker.log" "$PY" -m server.worker) || {
+    say "✗ Worker 启动失败，查看 $LOG_DIR/worker.log"
+    exit 1
+  }
+  echo "$pid" > "$RUN_DIR/worker.pid"
 
   # 演示用 Mock LLM：没有真实 API Key 时用来体验 7 模块笔记；配好真实 LLM 后不依赖它
   if ! mock_healthy; then
-    nohup "$DIR/.venv/bin/python" "$DIR/scripts/mock_llm_server.py" --port 18081 \
-      >> "$LOG_DIR/mock-llm.log" 2>&1 &
-    echo $! > "$RUN_DIR/mock-llm.pid"
+    pid=$("$PY" "$SPAWN" "$LOG_DIR/mock-llm.log" "$PY" "$DIR/scripts/mock_llm_server.py" --port 18081) || pid=""
+    if [ -n "$pid" ]; then echo "$pid" > "$RUN_DIR/mock-llm.pid"; fi
   fi
 
   ok=0
