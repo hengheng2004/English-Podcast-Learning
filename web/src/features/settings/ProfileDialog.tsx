@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils'
 import type { JsonMode, LLMProfile, TestConnectionResult } from '@/types'
 import { testLLM } from '@/lib/api'
 import { Button } from '@/components/ui/button'
+import { NumberField } from '@/components/ui/number-field'
 import {
   Dialog,
   DialogContent,
@@ -236,37 +237,38 @@ export function ProfileDialog({ open, onOpenChange, editing, onSave, saving }: P
             <div className="grid grid-cols-3 gap-2">
               <label className="block">
                 <span className="mb-1.5 block text-xs font-medium text-ink-soft">温度</span>
-                <input
-                  type="number"
-                  step="0.1"
+                <NumberField
+                  integer={false}
+                  step={0.1}
                   min={0}
                   max={2}
-                  className="field-input no-spin px-2 font-mono text-[13px]"
-                  value={Number.isFinite(temperature) ? temperature : ''}
-                  onChange={(e) => setTemperature(e.target.valueAsNumber)}
+                  className="px-2"
+                  value={temperature}
+                  onCommit={setTemperature}
+                  aria-label="温度"
                 />
               </label>
               <label className="block">
                 <span className="mb-1.5 block text-xs font-medium text-ink-soft">超时 s</span>
-                <input
-                  type="number"
+                <NumberField
                   min={5}
                   max={600}
-                  className="field-input no-spin px-2 font-mono text-[13px]"
-                  value={Number.isFinite(timeoutS) ? timeoutS : ''}
-                  onChange={(e) => setTimeoutS(e.target.valueAsNumber)}
+                  className="px-2"
+                  value={timeoutS}
+                  onCommit={setTimeoutS}
+                  aria-label="超时（秒）"
                 />
               </label>
               <label className="block">
                 <span className="mb-1.5 block text-xs font-medium text-ink-soft">输出上限</span>
-                <input
-                  type="number"
+                <NumberField
                   min={256}
                   max={65536}
                   step={256}
-                  className="field-input no-spin px-2 font-mono text-[13px]"
-                  value={Number.isFinite(maxTokens) ? maxTokens : ''}
-                  onChange={(e) => setMaxTokens(e.target.valueAsNumber)}
+                  className="px-2"
+                  value={maxTokens}
+                  onCommit={setMaxTokens}
+                  aria-label="输出 token 上限"
                 />
               </label>
             </div>

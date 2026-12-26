@@ -45,6 +45,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { ProfileDialog } from '@/features/settings/ProfileDialog'
+import { NumberField } from '@/components/ui/number-field'
 
 function editablePart(s: Settings) {
   return {
@@ -510,24 +511,24 @@ export default function SettingsPage() {
               ).map((field) => (
                 <label key={field.key} className="block">
                   <span className="mb-1 block text-[11.5px] font-medium text-ink-soft">{field.label}</span>
-                  <input
-                    type="number"
-                    className="field-input no-spin font-mono text-[13px]"
+                  <NumberField
                     min={field.min}
                     max={field.max}
                     step={field.step}
                     value={draft.transcription.cue[field.key]}
-                    onChange={(e) =>
+                    onCommit={(value) =>
                       patchDraft((d) => ({
                         ...d,
                         transcription: {
                           ...d.transcription,
-                          cue: { ...d.transcription.cue, [field.key]: e.target.valueAsNumber || field.min },
+                          cue: { ...d.transcription.cue, [field.key]: value },
                         },
                       }))
                     }
                   />
-                  <span className="mt-1 block text-[10.5px] text-ink-faint">{field.hint}</span>
+                  <span className="mt-1 block text-[10.5px] text-ink-faint">
+                    {field.hint}（{field.min}–{field.max}）
+                  </span>
                 </label>
               ))}
             </div>
@@ -642,20 +643,21 @@ export default function SettingsPage() {
               {LIMIT_FIELDS.map(({ module, key }) => (
                 <label key={key} className="block">
                   <span className="mb-1 block text-xs text-ink-soft">{MODULE_TITLES[module]}</span>
-                  <input
-                    type="number"
+                  <NumberField
                     min={1}
                     max={60}
-                    className="field-input no-spin font-mono text-[13px]"
                     value={draft.note_prefs[key] as number}
-                    onChange={(e) => {
-                      const value = Math.max(1, Math.min(60, Math.round(e.target.valueAsNumber || 1)))
+                    onCommit={(value) =>
                       patchDraft((d) => ({ ...d, note_prefs: { ...d.note_prefs, [key]: value } }))
-                    }}
+                    }
+                    aria-label={`${MODULE_TITLES[module]}数量上限`}
                   />
                 </label>
               ))}
             </div>
+            <p className="mt-2 text-[11px] leading-relaxed text-ink-faint">
+              范围 1–60。输入过程中不会被打断，离开输入框或按回车后生效（超出范围会收敛到边界）。
+            </p>
           </div>
         </SectionCard>
 
@@ -668,30 +670,26 @@ export default function SettingsPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block">
               <span className="mb-1.5 block text-xs font-medium text-ink-soft">单文件大小上限（MB）</span>
-              <input
-                type="number"
+              <NumberField
                 min={1}
                 max={4096}
-                className="field-input no-spin font-mono text-[13px]"
+                step={64}
                 value={draft.upload.max_file_mb}
-                onChange={(e) => {
-                  const value = Math.max(1, Math.min(4096, Math.round(e.target.valueAsNumber || 1)))
-                  patchDraft((d) => ({ ...d, upload: { ...d.upload, max_file_mb: value } }))
-                }}
+                onCommit={(value) => patchDraft((d) => ({ ...d, upload: { ...d.upload, max_file_mb: value } }))}
+                aria-label="单文件大小上限（MB）"
               />
             </label>
             <label className="block">
               <span className="mb-1.5 block text-xs font-medium text-ink-soft">音频时长上限（分钟）</span>
-              <input
-                type="number"
+              <NumberField
                 min={1}
                 max={1440}
-                className="field-input no-spin font-mono text-[13px]"
+                step={10}
                 value={draft.upload.max_duration_minutes}
-                onChange={(e) => {
-                  const value = Math.max(1, Math.min(1440, Math.round(e.target.valueAsNumber || 1)))
+                onCommit={(value) =>
                   patchDraft((d) => ({ ...d, upload: { ...d.upload, max_duration_minutes: value } }))
-                }}
+                }
+                aria-label="音频时长上限（分钟）"
               />
             </label>
           </div>
