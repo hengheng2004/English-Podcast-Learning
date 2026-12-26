@@ -51,6 +51,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Segmented } from '@/components/ui/segmented'
@@ -609,14 +610,28 @@ export default function EpisodePage() {
 
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm" disabled={!canExport} title={canExport ? '导出字幕与笔记' : '转写完成后可导出'}>
+                <Button variant="outline" size="sm" disabled={!canExport} title={canExport ? '下载原稿，或导出字幕与笔记' : '转写完成后可下载原稿与导出'}>
                   <Download className="size-3.5" />
                   <span className="hidden sm:inline">导出</span>
                   <ChevronDown className="size-3.5 opacity-60" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-[14rem]">
-                <DropdownMenuLabel>导出学习资料</DropdownMenuLabel>
+              <DropdownMenuContent align="end" className="min-w-[15rem]">
+                <DropdownMenuLabel>原稿（按句整理）</DropdownMenuLabel>
+                <DropdownMenuItem asChild>
+                  <a href={exportUrl(id, 'txt')} download>
+                    <FileText className="size-4" />
+                    <span className="flex-1">原稿 TXT（带时间戳）</span>
+                  </a>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <a href={exportUrl(id, 'plain')} download>
+                    <FileText className="size-4" />
+                    <span className="flex-1">原稿 TXT（纯文本）</span>
+                  </a>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel>字幕与学习资料</DropdownMenuLabel>
                 <DropdownMenuItem asChild>
                   <a href={exportUrl(id, 'srt')} download>
                     <FileText className="size-4" />
@@ -638,7 +653,7 @@ export default function EpisodePage() {
                 <DropdownMenuItem asChild>
                   <a href={exportUrl(id, 'zip')} download>
                     <Package className="size-4" />
-                    ZIP 打包（音频 + 全部笔记）
+                    ZIP 打包（音频 + 原稿 + 笔记）
                   </a>
                 </DropdownMenuItem>
               </DropdownMenuContent>

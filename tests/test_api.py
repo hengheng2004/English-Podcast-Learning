@@ -387,14 +387,64 @@ def test_exports_srt_vtt_md_zip(client):
     assert zres.status_code == 200
     archive = zipfile.ZipFile(io.BytesIO(zres.content))
     names = set(archive.namelist())
-    assert {"audio.m4a", "shadow.md", "shadow.srt", "shadow.vtt", "notes.json", "transcript.json", "cues.json"} <= names
+    assert {"audio.m4a", "transcript.txt", "shadow.md", "shadow.srt", "shadow.vtt", "notes.json", "transcript.json", "cues.json"} <= names
     notes = json.loads(archive.read("notes.json"))
     assert len(notes["modules"]) == 7
     assert archive.read("audio.m4a") == b"0123456789"
+    assert "[0:00] Hello world." in archive.read("transcript.txt").decode("utf-8")
     assert client.get(f"/api/episodes/{eid}/export/pdf").status_code == 400
     # not transcribed yet
     eid2 = upload(client, "x.mp3", b"x").json()["id"]
     assert client.get(f"/api/episodes/{eid2}/export/srt").status_code == 404
+
+
+def test_export_transcript_txt_and_plain_merges_split_cues(client):
+    eid = make_ready_episode("ep_txt")
+    lib = config.LIBRARY_DIR / eid
+    # Fragmented cues: c001+c002 form one sentence, c003 ends with closing quote,
+    # c004 is an unterminated trailing fragment that must still be flushed.
+    cues_doc = {
+        "schema": "shadow.cues.v1",
+        "options": {},
+        "cue_count": 4,
+        "cues": [
+            {"id": "c001", "index": 1, "start_ms": 0, "end_ms": 900, "duration_ms": 900, "text": "Hello", "words": [{"text": "Hello", "start_ms": 0, "end_ms": 900}]},
+            {"id": "c002", "index": 2, "start_ms": 1000, "end_ms": 2000, "duration_ms": 1000, "text": "world. How are", "words": [{"text": "world.", "start_ms": 1000, "end_ms": 2000}]},
+            {"id": "c003", "index": 3, "start_ms": 61000, "end_ms": 63000, "duration_ms": 2000, "text": "you?” she asked.", "words": []},
+            {"id": "c004", "index": 4, "start_ms": 3680000, "end_ms": 3682000, "duration_ms": 2000, "text": "Trailing fragment", "words": []},
+        ],
+    }
+    (lib / "cues.json").write_text(json.dumps(cues_doc, ensure_ascii=False), encoding="utf-8")
+    with get_conn() as conn:
+        conn.execute("UPDATE episodes SET duration_ms = 4000000, asr_model = 'Qwen/Qwen3-ASR-0.6B' WHERE id = ?", (eid,))
+
+    res = client.get(f"/api/episodes/{eid}/export/txt")
+    assert res.status_code == 200
+    assert res.headers["content-type"].startswith("text/plain")
+    assert "attachment" in res.headers["content-disposition"]
+    assert 'filename="podcast-study.txt"' in res.headers["content-disposition"]
+    assert "%E5%8E%9F%E7%A8%BF.txt" in res.headers["content-disposition"]  # 原稿.txt (filename*)
+    text = res.content.decode("utf-8")
+    lines = text.splitlines()
+    assert lines[0] == "测试播客"
+    assert "时长 1:06:40" in text and "2 句" in text and "Qwen/Qwen3-ASR-0.6B" in text
+    body_lines = [line for line in lines if line.startswith("[")]
+    assert body_lines == [
+        "[0:00] Hello world. How are you?” she asked.",
+        "[1:01:20] Trailing fragment",
+    ], body_lines
+
+    res_plain = client.get(f"/api/episodes/{eid}/export/plain")
+    assert res_plain.status_code == 200
+    plain = res_plain.content.decode("utf-8")
+    assert "%E5%8E%9F%E7%A8%BF-%E7%BA%AF%E6%96%87%E6%9C%AC.txt" in res_plain.headers["content-disposition"]
+    plain_body = [line for line in plain.splitlines() if line and not line.startswith(("测试播客", "时长 "))]
+    assert plain_body == ["Hello world. How are you?” she asked.", "Trailing fragment"]
+    assert "[0:00]" not in plain
+
+    # episodes without a transcript still 404
+    eid2 = upload(client, "nope.mp3", b"x").json()["id"]
+    assert client.get(f"/api/episodes/{eid2}/export/txt").status_code == 404
 
 
 def test_sse_snapshot_events_and_last_event_id(client):

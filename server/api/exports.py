@@ -16,7 +16,7 @@ from fastapi.responses import Response
 from server.app import config, events
 from server.app.constants import MODULES, MODULE_TITLES
 from server.app.db import loads
-from server.transcription.cues import Cue
+from server.transcription.cues import Cue, join_tokens
 from server.transcription.exporters import clock, to_srt, to_vtt
 from server.transcription.schema import Word
 
@@ -265,6 +265,77 @@ def build_markdown(
     return "\n".join(lines).rstrip() + "\n"
 
 
+_TRANSCRIPT_SENTENCE_END = set(".!?…。！？")
+_TRANSCRIPT_CLOSERS = "\"'”’」』）》】)]}"
+
+
+def _ends_sentence_for_transcript(text: str) -> bool:
+    stripped = text.strip().rstrip(_TRANSCRIPT_CLOSERS).rstrip()
+    return bool(stripped) and stripped[-1] in _TRANSCRIPT_SENTENCE_END
+
+
+def build_transcript_text(
+    episode: dict[str, Any],
+    cues_doc: dict[str, Any],
+    *,
+    timestamps: bool = True,
+) -> str:
+    """Readable 原稿 (manuscript): merge fragmented cues back into sentences.
+
+    Each line is one complete sentence (cues split mid-sentence are joined back
+    with smart CJK/Latin spacing). Safety caps flush overlong runs so a missing
+    punctuation stretch never becomes one enormous line.
+    """
+    cues = cues_doc.get("cues") or []
+    lines: list[str] = []
+    parts: list[str] = []
+    start_ms: int | None = None
+    end_ms: int | None = None
+
+    def flush() -> None:
+        nonlocal parts, start_ms, end_ms
+        if not parts:
+            return
+        text = join_tokens(parts).strip()
+        if text:
+            prefix = f"[{clock(start_ms or 0)}] " if timestamps else ""
+            lines.append(prefix + text)
+        parts = []
+        start_ms = None
+        end_ms = None
+
+    for cue in cues:
+        text = str(cue.get("text") or "").strip()
+        if not text:
+            continue
+        if not parts:
+            start_ms = int(cue.get("start_ms") or 0)
+        parts.append(text)
+        end_ms = int(cue.get("end_ms") or 0)
+        duration = (end_ms - (start_ms or 0)) if start_ms is not None else 0
+        if (
+            _ends_sentence_for_transcript(text)
+            or len(" ".join(parts)) >= 600
+            or duration >= 30_000
+        ):
+            flush()
+    flush()
+
+    title = str(episode.get("title") or "播客原稿").strip() or "播客原稿"
+    duration_ms = int(episode.get("duration_ms") or 0)
+    model = episode.get("asr_model") or episode.get("backend") or ""
+    meta: list[str] = []
+    if duration_ms > 0:
+        meta.append(f"时长 {clock(duration_ms)}")
+    meta.append(f"{len(lines)} 句")
+    if model:
+        meta.append(f"转写 {model}")
+    meta.append(f"导出 {events.now_iso()[:10]}")
+
+    header = [title, "", " · ".join(meta), ""]
+    return "\n".join(header + lines).rstrip() + "\n"
+
+
 def _safe_filename(title: str, fallback: str = "podcast-study") -> str:
     name = re.sub(r"[\\/:*?\"<>|\r\n\t]+", " ", title or "").strip()
     name = re.sub(r"\s+", " ", name)[:80].strip(" .")
@@ -272,11 +343,15 @@ def _safe_filename(title: str, fallback: str = "podcast-study") -> str:
 
 
 def _attachment_headers(filename: str) -> dict[str, str]:
-    ascii_fallback = re.sub(r"[^A-Za-z0-9._-]+", "_", filename).strip("_")
-    if re.fullmatch(r"\.?[A-Za-z0-9]*", ascii_fallback.lstrip("_")) or not re.search(r"[A-Za-z0-9]", ascii_fallback.split(".")[0]):
-        # Titles without ASCII characters (e.g. pure Chinese) fall back to a generic name.
-        suffix = Path(filename).suffix or ""
-        ascii_fallback = f"podcast-study{suffix}"
+    suffix = Path(filename).suffix or ""
+    stem = filename[: -len(suffix)] if suffix and filename.endswith(suffix) else filename
+    ascii_stem = re.sub(r"[^A-Za-z0-9._-]+", "_", stem).strip("_-.")
+    ascii_stem = re.sub(r"[_-]{2,}", "_", ascii_stem).strip("_-.")
+    # Mostly non-ASCII titles (e.g. Chinese) get a generic ASCII fallback; modern
+    # browsers use filename* with the full UTF-8 title.
+    if len(ascii_stem) < 3 or len(ascii_stem) < 0.5 * len(stem.strip()):
+        ascii_stem = "podcast-study"
+    ascii_fallback = f"{ascii_stem}{suffix}"
     return {
         "Content-Disposition": f"attachment; filename=\"{ascii_fallback}\"; filename*=UTF-8''{quote(filename)}",
         "Cache-Control": "no-store",
@@ -286,8 +361,8 @@ def _attachment_headers(filename: str) -> dict[str, str]:
 @router.get("/episodes/{episode_id}/export/{fmt}")
 def export_episode(episode_id: str, fmt: str):
     fmt = fmt.lower()
-    if fmt not in {"srt", "vtt", "md", "zip"}:
-        raise HTTPException(status_code=400, detail="支持的导出格式：srt / vtt / md / zip")
+    if fmt not in {"srt", "vtt", "md", "zip", "txt", "plain"}:
+        raise HTTPException(status_code=400, detail="支持的导出格式：srt / vtt / md / zip / txt / plain")
     episode, cues_doc, lib = _load_library(episode_id)
     cues = _cue_objects(cues_doc)
     base = _safe_filename(str(episode.get("title") or ""))
@@ -313,6 +388,16 @@ def export_episode(episode_id: str, fmt: str):
             headers=_attachment_headers(f"{base}.md"),
         )
 
+    if fmt in {"txt", "plain"}:
+        timestamps = fmt == "txt"
+        text = build_transcript_text(episode, cues_doc, timestamps=timestamps)
+        filename = f"{base}-原稿.txt" if timestamps else f"{base}-原稿-纯文本.txt"
+        return Response(
+            content=text.encode("utf-8"),
+            media_type="text/plain; charset=utf-8",
+            headers=_attachment_headers(filename),
+        )
+
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         audio = lib / "audio.m4a"
@@ -321,6 +406,7 @@ def export_episode(episode_id: str, fmt: str):
         archive.writestr("shadow.md", markdown)
         archive.writestr("shadow.srt", to_srt(cues))
         archive.writestr("shadow.vtt", to_vtt(cues))
+        archive.writestr("transcript.txt", build_transcript_text(episode, cues_doc, timestamps=True))
         notes_payload = {
             "episode_id": episode_id,
             "title": episode.get("title"),
