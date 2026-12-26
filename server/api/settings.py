@@ -153,7 +153,12 @@ def put_settings(payload: dict[str, Any] = Body(...)):
             raise HTTPException(status_code=400, detail="locale 仅支持 auto / en-US / zh-CN")
         cue_in = raw.get("cue") if isinstance(raw.get("cue"), dict) else {}
         cue_cur = cur_tr.get("cue") or {}
+        version = str(cue_in.get("version", cue_cur.get("version", "sentence-v2")))
+        if version not in {"sentence-v2", "classic-v1"}:
+            raise HTTPException(status_code=400, detail="切句方案仅支持 sentence-v2 / classic-v1")
         cue = {
+            "version": version,
+            # legacy parameters (classic-v1)
             "max_units": _num(cue_in.get("max_units", cue_cur.get("max_units", 16)), "max_units", 4, 60),
             "max_duration_ms": _num(
                 cue_in.get("max_duration_ms", cue_cur.get("max_duration_ms", 9000)),
@@ -170,6 +175,40 @@ def put_settings(payload: dict[str, Any] = Body(...)):
                 "clause_break_min_units",
                 1,
                 60,
+            ),
+            # sentence-first parameters (sentence-v2)
+            "max_sentence_units": _num(
+                cue_in.get("max_sentence_units", cue_cur.get("max_sentence_units", 30)),
+                "max_sentence_units",
+                8,
+                80,
+            ),
+            "max_sentence_duration_ms": _num(
+                cue_in.get("max_sentence_duration_ms", cue_cur.get("max_sentence_duration_ms", 12000)),
+                "max_sentence_duration_ms",
+                3000,
+                60000,
+                integer=True,
+            ),
+            "min_piece_units": _num(
+                cue_in.get("min_piece_units", cue_cur.get("min_piece_units", 5)),
+                "min_piece_units",
+                2,
+                15,
+            ),
+            "sentence_pause_ms": _num(
+                cue_in.get("sentence_pause_ms", cue_cur.get("sentence_pause_ms", 1200)),
+                "sentence_pause_ms",
+                400,
+                3000,
+                integer=True,
+            ),
+            "clause_pause_ms": _num(
+                cue_in.get("clause_pause_ms", cue_cur.get("clause_pause_ms", 300)),
+                "clause_pause_ms",
+                100,
+                1500,
+                integer=True,
             ),
         }
         patch["transcription"] = {"backend": backend, "locale": locale, "cue": cue}

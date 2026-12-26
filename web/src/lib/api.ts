@@ -3,6 +3,7 @@ import type {
   EpisodeListResponse,
   FavoriteItem,
   NotesResponse,
+  ResegmentResult,
   Settings,
   SystemModelsResponse,
   SystemStorageResponse,
@@ -110,6 +111,10 @@ export function getNotes(id: string): Promise<NotesResponse> {
 
 export function regenerateNote(id: string, module: string): Promise<{ ok: boolean; queued: boolean }> {
   return apiFetch(`/api/episodes/${id}/notes/${module}/regenerate`, { method: 'POST' })
+}
+
+export function resegmentEpisode(id: string): Promise<ResegmentResult> {
+  return apiFetch<ResegmentResult>(`/api/episodes/${id}/resegment`, { method: 'POST' })
 }
 
 export type ExportFormat = 'srt' | 'vtt' | 'md' | 'zip' | 'txt' | 'plain' | 'transcript-md'

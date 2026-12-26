@@ -302,6 +302,48 @@ def test_settings_profiles_masking_and_preservation(client):
     assert load_settings()["transcription"]["backend"] == "qwen3-0.6b"
 
 
+def test_settings_segmentation_options(client):
+    defaults = client.get("/api/settings").json()["transcription"]["cue"]
+    assert defaults["version"] == "sentence-v2"
+    assert defaults["max_sentence_units"] == 30.0
+    assert defaults["max_sentence_duration_ms"] == 12000
+    assert defaults["min_piece_units"] == 5.0
+    assert defaults["sentence_pause_ms"] == 1200
+    assert defaults["clause_pause_ms"] == 300
+
+    res = client.put(
+        "/api/settings",
+        json={"transcription": {"cue": {"version": "classic-v1", "max_units": 20, "pause_ms": 800}}},
+    )
+    assert res.status_code == 200
+    cue = res.json()["transcription"]["cue"]
+    assert cue["version"] == "classic-v1" and cue["max_units"] == 20.0 and cue["pause_ms"] == 800
+    assert client.put("/api/settings", json={"transcription": {"cue": {"version": "nope"}}}).status_code == 400
+    assert client.put("/api/settings", json={"transcription": {"cue": {"max_sentence_units": 100}}}).status_code == 400
+    assert client.put("/api/settings", json={"transcription": {"cue": {"min_piece_units": 1}}}).status_code == 400
+
+    res = client.put(
+        "/api/settings",
+        json={
+            "transcription": {
+                "cue": {
+                    "version": "sentence-v2",
+                    "max_sentence_units": 24,
+                    "max_sentence_duration_ms": 10000,
+                    "min_piece_units": 4,
+                    "sentence_pause_ms": 1000,
+                    "clause_pause_ms": 250,
+                }
+            }
+        },
+    )
+    assert res.status_code == 200
+    cue = load_settings()["transcription"]["cue"]
+    assert cue["version"] == "sentence-v2"
+    assert cue["max_sentence_units"] == 24.0 and cue["max_sentence_duration_ms"] == 10000
+    assert cue["min_piece_units"] == 4.0 and cue["sentence_pause_ms"] == 1000 and cue["clause_pause_ms"] == 250
+
+
 def test_settings_llm_test_endpoint_uses_stored_key(client):
     srv = MockLLM(lambda _b, _s: (200, None, chat_response("OK")))
     try:

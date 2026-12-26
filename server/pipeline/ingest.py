@@ -21,7 +21,7 @@ from server.pipeline.notes import NoteJobAbort, generate_notes_for_episode
 from server.pipeline.postprocess import (
     build_cues_document,
     canonical_transcript_hash,
-    cue_options_from_settings,
+    cue_build_config_from_settings,
 )
 from server.pipeline.transcribe import transcribe_audio
 from server.transcription.schema import Transcript
@@ -284,8 +284,8 @@ def run_process_job(job: dict[str, Any]) -> dict[str, Any]:
             # 3) align -------------------------------------------------------
             phase = "aligning"
             _set_phase(episode_id, "aligning", 0.68)
-            options = cue_options_from_settings(settings)
-            cues_doc = build_cues_document(raw_transcript, options)
+            version, options = cue_build_config_from_settings(settings)
+            cues_doc = build_cues_document(raw_transcript, options, version=version)
             transcript_dict = raw_transcript.to_dict()
             if not transcript_dict.get("duration_ms"):
                 transcript_dict["duration_ms"] = duration_ms

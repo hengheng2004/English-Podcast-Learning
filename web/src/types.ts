@@ -252,11 +252,34 @@ export interface LLMProfile {
   has_api_key?: boolean
 }
 
+export type SegmentationVersion = 'sentence-v2' | 'classic-v1'
+
 export interface CueOptions {
+  version: SegmentationVersion
+  /** legacy parameters (classic-v1) */
   max_units: number
   max_duration_ms: number
   pause_ms: number
   clause_break_min_units: number
+  /** sentence-first parameters (sentence-v2) */
+  max_sentence_units: number
+  max_sentence_duration_ms: number
+  min_piece_units: number
+  sentence_pause_ms: number
+  clause_pause_ms: number
+}
+
+export interface ResegmentResult {
+  ok: boolean
+  version: string
+  cues_before: number
+  cues_after: number
+  notes_updated: number
+  items_remapped: number
+  items_unverified: number
+  sections_remapped: number
+  sections_dropped: number
+  favorites_updated: number
 }
 
 export interface Settings {

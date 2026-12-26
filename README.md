@@ -122,12 +122,12 @@ uv run python scripts/mock_llm_server.py --port 18081
 - 快捷键（输入框/弹窗聚焦时不触发）：`Space` 播放暂停、`←/→` ±5s、`↑/↓` 上/下一句、`R` 重播本句、`L` 单句循环、`S` 跟读模式、`[` / `]` 减速/加速一档；`Esc` 关闭弹窗。
 - 进度保存：`localStorage` 每秒写 + 服务端节流 PATCH（每 5 秒 / 暂停时 / 页面隐藏或离开时 `keepalive`）；再次进入自动定位到上次所在句附近；支持 `?cue=c012` 直接定位。
 - 右侧笔记：粘性目录（7 模块 + 数量/生成中/失败状态，scrollspy 高亮，平滑滚动）、`双语 | 仅中文 | 仅英文` 全局切换；`overview` 摘要/标签/难度估计（注明「AI 估计，仅供参考」）/章节跳转；`vocabulary / phrases / expressions / hard_sentences / culture / practice` 卡片按模块专门排版；每条都有原文引用、`▶ 0:07` 时间戳、循环此句、收藏星标；已校验锚点才显示跳转。
-- 处理过程：右侧步骤进度卡（音频提取 → 转写 → 对齐与切句 → 生成笔记 x/7）、各模块就绪后逐个出现、单模块失败只在模块内显示错误 + 重试；顶部「重新生成笔记」下拉可指定任意模块重生成；「导出」下拉含 **原稿 Markdown（`.md`）**、**原稿 TXT（带时间戳 / 纯文本，按句整理）**、SRT / WebVTT / Markdown 学习笔记、ZIP（音频 + 原稿 TXT/MD + 字幕 + 笔记 JSON + 转写/跟读句）。
+- 处理过程：右侧步骤进度卡（音频提取 → 转写 → 对齐与切句 → 生成笔记 x/7）、各模块就绪后逐个出现、单模块失败只在模块内显示错误 + 重试；顶部「重新切句」可按当前切句方案只重分字幕与跟读句（不重新转写、不调用 LLM，笔记锚点自动重映射）；「重新生成笔记」下拉可指定任意模块重生成；「导出」下拉含 **原稿 Markdown（`.md`）**、**原稿 TXT（带时间戳 / 纯文本，按句整理）**、SRT / WebVTT / Markdown 学习笔记、ZIP（音频 + 原稿 TXT/MD + 字幕 + 笔记 JSON + 转写/跟读句）。
 - 移动端：顶部「字幕 / 笔记」切换，笔记视图底部常驻迷你播放条。
 
 **设置页 `/settings`**
 - LLM Profile 列表：新增/编辑/删除/设为当前/测试连接；快速预设（DeepSeek、通义千问、OpenRouter、OpenAI、本地 Ollama）；字段 `name / base_url / api_key / model / temperature / json_mode(auto|json_schema|json_object|text) / timeout_s / max_output_tokens`；Profile 操作立即保存生效。
-- 转写：`qwen3-0.6b`（推荐/默认）、`qwen3-1.7b`（标注内存占用）、`apple-en`（仅纯英文）；就绪状态、模型文件清单与大小、安装/校验命令一键复制；语言提示；高级切句参数。
+- 转写：`qwen3-0.6b`（推荐/默认）、`qwen3-1.7b`（标注内存占用）、`apple-en`（仅纯英文）；就绪状态、模型文件清单与大小、安装/校验命令一键复制；语言提示；切句方案（`sentence-v2` / `classic-v1`）与参数。
 - 笔记偏好：自动生成开关、7 模块开关、每模块数量上限（默认 20 / 15 / 12 / 8 / 6 / 5）。
 - 上传与存储：大小/时长上限、保留原始上传、保留 ASR 中间 WAV；`data/ library/ models/` 占用与磁盘剩余（`du` 统计）；隐私与版权提示。
 - 未保存修改有底部悬浮保存条。
@@ -175,6 +175,18 @@ Worker: extracting → transcribing → aligning → generating_notes → done
 - 长内容：`asr16k.wav` 超过 280 秒时用 ffmpeg `silencedetect` 在低能量停顿处切块（每块 ≤280 s，加回 `offset_ms` 合并）；转写文本超过约 6k 句字符或时长 >90 分钟时先分段生成「摘要 + 经校验的关键引用」形成压缩稿，再生成各模块（`condensed-<key>.json` 缓存复用）。
 - 文件产物：`data/library/<id>/` 下 `audio.m4a`、`cover.jpg`（视频抽帧）、`transcript.json`（`shadow.transcript.v1`）、`cues.json`（`shadow.cues.v1`，稳定句编号 `c001…`）；默认不保留 `original.*` 与 `asr16k.wav`。
 
+### 切句方案 v2（分支 `feat/cue-segmentation-v2` 默认）
+
+`sentence-v2`（默认）把**完整句子作为一行跟读句**，只有超长句才在自然半句处拆分；旧的固定长度算法保留为 `classic-v1`，可在设置页随时切换并用「重新切句」对比。
+
+- 分句：句末标点 `. ! ? … 。 ！ ？`（含收尾引号/括号）为硬边界；无标点时停顿 ≥ `sentence_pause_ms`（默认 1200 ms）作软边界。
+- 超长判定：句子权重 > `max_sentence_units`（默认 30；英文词=1、汉字=0.5、标点=0）或时长 > `max_sentence_duration_ms`（默认 12000 ms）才拆。
+- 拆分优先级：从句标点（`, ; : ， 、 ； ： — – -`）→ 并列/从属连词前（and / but / so / because / when / which / although …，以及中文连词）→ 停顿 ≥ `clause_pause_ms`（默认 300 ms）→ 无自然边界时按权重均衡硬拆。禁止在纯标点前起段，尽量保证每段 ≥ `min_piece_units`（默认 5）。
+- 实测这期 18:51 英文播客：385 句 → **279 行**（269 个整句 + 仅 10 个超长句拆成两段），句中截断的碎行只来自这 10 个自然拆点；`classic-v1` 原为 30% 的碎行。
+- 已有剧集不自动重切：在详情页点 **「重新切句」**（`POST /api/episodes/{id}/resegment`）按当前设置重算 `cues.json`（秒级，不重新转写、不调用 LLM）。旧笔记锚点按 `quote` 逐字在新句中重定位、定位不到再按时间回退（此时隐藏跳转按钮并计入 `items_unverified`）；`overview` 章节按时间重映射；收藏与播放进度按毫秒时间对齐；`transcripts.transcript_hash` 更新为新字幕的哈希。
+- 相关设置字段（`settings.transcription.cue`）：`version`、`max_sentence_units`、`max_sentence_duration_ms`、`min_piece_units`、`sentence_pause_ms`、`clause_pause_ms`；`classic-v1` 仍用 `max_units / max_duration_ms / pause_ms / clause_break_min_units`。
+- v2 只改「怎么把词切成行」；之前发现的 ASR 词粘连（如 `modelsthose`）属于上游 `attach_display_text`/对齐问题，尚未在此分支处理。
+
 ### REST API
 
 | 方法 | 路径 | 说明 |
@@ -183,6 +195,7 @@ Worker: extracting → transcribing → aligning → generating_notes → done
 | GET | `/api/episodes?q=&sort=` | 历史列表（`newest/oldest/title/duration/updated`） |
 | GET / PATCH / DELETE | `/api/episodes/{id}` | 详情 / 改标题与 `last_played_ms` / 删除记录+文件 |
 | POST | `/api/episodes/{id}/retry` | 从失败或未完成阶段重试 |
+| POST | `/api/episodes/{id}/resegment` | 按当前切句方案重分字幕/跟读句（不重新转写、不调用 LLM；笔记锚点、收藏按原文/时间重映射） |
 | GET | `/api/episodes/{id}/events` | SSE 进度流（`Last-Event-ID`） |
 | GET | `/api/episodes/{id}/transcript` | transcript 元数据 + cues（含词级时间戳） |
 | GET | `/api/episodes/{id}/notes` | 7 个模块的状态、内容、模型、错误 |
@@ -237,7 +250,7 @@ uv run python scripts/browser_smoke.py --shots /tmp/podcast-study-shots
 
 ## 8. 已知限制与后续
 
-- **转写准确度**：只在合成英文样例与少量本地片段上验证，真实播客（口音、音乐、笑声）与中英混说尚未系统评测；`CueOptions` 默认值沿用参考实现，可在设置页高级参数中按真实素材微调后重新处理新剧集。
+- **转写准确度**：只在合成英文样例与少量本地片段上验证，真实播客（口音、音乐、笑声）与中英混说尚未系统评测；切句默认 `sentence-v2`（可在设置页切回 `classic-v1` 并调参）。
 - **1.7B 内存**：见第 1、2 节；如需最高精度建议 32 GB 以上内存，或先关闭其他大内存应用。
 - **Apple Speech**：只适用于纯英文，且需要 macOS 26+ 与 Xcode 命令行工具；`bin/shadow-apple-speech` 已在本机拷贝好，换机后运行 `./scripts/build-native.sh`。
 - **未实现（P3）**：SRS 间隔重复调度、录音对比跟读、说话人分离、实时字幕、PWA 离线；`review_items` 表已预留。LLM 不参与发音点评（仅基于时间戳的语速/停顿提示可按需后续加）。

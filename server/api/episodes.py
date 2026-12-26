@@ -327,6 +327,27 @@ def get_notes(episode_id: str):
     return {"episode_id": episode_id, "modules": modules}
 
 
+@router.post("/episodes/{episode_id}/resegment")
+def resegment_episode_endpoint(episode_id: str):
+    """Re-split subtitles/cues with the current segmentation settings (no re-transcription, no LLM).
+
+    Existing note anchors and favorites are re-attached by verbatim quote or timing.
+    """
+    _get_episode_or_404(episode_id)
+    lib = config.LIBRARY_DIR / episode_id
+    if not (lib / "cues.json").is_file() or not (lib / "transcript.json").is_file():
+        raise HTTPException(status_code=409, detail="转写尚未完成，无法重新切句")
+    if jobs.has_active_job(episode_id):
+        raise HTTPException(status_code=409, detail="当前有任务正在进行中，请稍候再试")
+    from server.pipeline.resegment import ResegmentError, resegment_episode
+
+    try:
+        result = resegment_episode(episode_id)
+    except ResegmentError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"ok": True, **result}
+
+
 @router.post("/episodes/{episode_id}/notes/{module}/regenerate")
 def regenerate_note(episode_id: str, module: str):
     _get_episode_or_404(episode_id)

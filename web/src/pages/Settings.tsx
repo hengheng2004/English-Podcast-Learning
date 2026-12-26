@@ -29,6 +29,7 @@ import {
   MODULE_KEYS,
   MODULE_TITLES,
   MODULE_TITLES_EN,
+  type CueOptions,
   type LLMProfile,
   type NoteModuleKey,
   type Settings,
@@ -500,40 +501,103 @@ export default function SettingsPage() {
             <summary className="cursor-pointer select-none text-sm font-medium text-ink-soft">
               高级：切句参数（跟读句长度与停顿）
             </summary>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {(
-                [
-                  { key: 'max_units', label: '每句最大权重', hint: '英文词=1，汉字=0.5', min: 4, max: 60, step: 1 },
-                  { key: 'max_duration_ms', label: '每句最长毫秒', hint: '默认 9000', min: 2000, max: 60000, step: 500 },
-                  { key: 'pause_ms', label: '停顿切句阈值 ms', hint: '默认 600', min: 100, max: 5000, step: 50 },
-                  { key: 'clause_break_min_units', label: '从句断句门槛', hint: '默认 8', min: 1, max: 60, step: 1 },
-                ] as const
-              ).map((field) => (
-                <label key={field.key} className="block">
-                  <span className="mb-1 block text-[11.5px] font-medium text-ink-soft">{field.label}</span>
-                  <NumberField
-                    min={field.min}
-                    max={field.max}
-                    step={field.step}
-                    value={draft.transcription.cue[field.key]}
-                    onCommit={(value) =>
-                      patchDraft((d) => ({
-                        ...d,
-                        transcription: {
-                          ...d.transcription,
-                          cue: { ...d.transcription.cue, [field.key]: value },
-                        },
-                      }))
-                    }
-                  />
-                  <span className="mt-1 block text-[10.5px] text-ink-faint">
-                    {field.hint}（{field.min}–{field.max}）
-                  </span>
-                </label>
-              ))}
+            <div className="mt-3 max-w-md">
+              <label className="block">
+                <span className="mb-1 block text-[11.5px] font-medium text-ink-soft">切句方案</span>
+                <select
+                  className="field-input"
+                  value={draft.transcription.cue.version}
+                  onChange={(e) =>
+                    patchDraft((d) => ({
+                      ...d,
+                      transcription: {
+                        ...d.transcription,
+                        cue: { ...d.transcription.cue, version: e.target.value as CueOptions['version'] },
+                      },
+                    }))
+                  }
+                >
+                  <option value="sentence-v2">sentence-v2 · 整句一行，超长句才拆半句（推荐）</option>
+                  <option value="classic-v1">classic-v1 · 旧版固定长度切句</option>
+                </select>
+              </label>
             </div>
+            {draft.transcription.cue.version === 'sentence-v2' ? (
+              <>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {(
+                    [
+                      { key: 'max_sentence_units', label: '整句上限（权重）', hint: '默认 30；超过才拆半句', min: 8, max: 80, step: 1, integer: false },
+                      { key: 'max_sentence_duration_ms', label: '整句最长毫秒', hint: '默认 12000；超过才拆', min: 3000, max: 60000, step: 500, integer: true },
+                      { key: 'min_piece_units', label: '半句最小权重', hint: '默认 5；避免拆出碎片', min: 2, max: 15, step: 0.5, integer: false },
+                      { key: 'sentence_pause_ms', label: '句间停顿 ms', hint: '默认 1200；无标点时断句', min: 400, max: 3000, step: 50, integer: true },
+                      { key: 'clause_pause_ms', label: '从句停顿 ms', hint: '默认 300；可作拆点', min: 100, max: 1500, step: 50, integer: true },
+                    ] as const
+                  ).map((field) => (
+                    <label key={field.key} className="block">
+                      <span className="mb-1 block text-[11.5px] font-medium text-ink-soft">{field.label}</span>
+                      <NumberField
+                        min={field.min}
+                        max={field.max}
+                        step={field.step}
+                        integer={field.integer}
+                        value={draft.transcription.cue[field.key]}
+                        onCommit={(value) =>
+                          patchDraft((d) => ({
+                            ...d,
+                            transcription: {
+                              ...d.transcription,
+                              cue: { ...d.transcription.cue, [field.key]: value },
+                            },
+                          }))
+                        }
+                      />
+                      <span className="mt-1 block text-[10.5px] text-ink-faint">
+                        {field.hint}（{field.min}–{field.max}）
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                <p className="mt-2 text-[11px] leading-relaxed text-ink-faint">
+                  sentence-v2：默认一句一行；只有超过上限的整句才拆半句，优先在逗号/分号/破折号、并列或从属连词前、从句停顿处拆分，并保证半句不少于最小权重。英文词 = 1，汉字 = 0.5，标点不计。
+                </p>
+              </>
+            ) : (
+              <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {(
+                  [
+                    { key: 'max_units', label: '每句最大权重', hint: '英文词=1，汉字=0.5', min: 4, max: 60, step: 1 },
+                    { key: 'max_duration_ms', label: '每句最长毫秒', hint: '默认 9000', min: 2000, max: 60000, step: 500 },
+                    { key: 'pause_ms', label: '停顿切句阈值 ms', hint: '默认 600', min: 100, max: 5000, step: 50 },
+                    { key: 'clause_break_min_units', label: '从句断句门槛', hint: '默认 8', min: 1, max: 60, step: 1 },
+                  ] as const
+                ).map((field) => (
+                  <label key={field.key} className="block">
+                    <span className="mb-1 block text-[11.5px] font-medium text-ink-soft">{field.label}</span>
+                    <NumberField
+                      min={field.min}
+                      max={field.max}
+                      step={field.step}
+                      value={draft.transcription.cue[field.key]}
+                      onCommit={(value) =>
+                        patchDraft((d) => ({
+                          ...d,
+                          transcription: {
+                            ...d.transcription,
+                            cue: { ...d.transcription.cue, [field.key]: value },
+                          },
+                        }))
+                      }
+                    />
+                    <span className="mt-1 block text-[10.5px] text-ink-faint">
+                      {field.hint}（{field.min}–{field.max}）
+                    </span>
+                  </label>
+                ))}
+              </div>
+            )}
             <p className="mt-2 text-[11px] leading-relaxed text-ink-faint">
-              新参数只影响之后新处理的剧集；已生成的跟读句保持不变。
+              修改后只影响之后新处理的剧集；已有剧集可在详情页点「重新切句」按当前方案重新切分（不重新转写，笔记锚点自动重映射）。
             </p>
           </details>
 

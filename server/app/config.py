@@ -42,10 +42,18 @@ DEFAULT_SETTINGS: dict = {
         "backend": "qwen3-0.6b",
         "locale": "auto",
         "cue": {
+            "version": "sentence-v2",
+            # legacy parameters (classic-v1)
             "max_units": 16.0,
             "max_duration_ms": 9000,
             "pause_ms": 600,
             "clause_break_min_units": 8.0,
+            # sentence-first parameters (sentence-v2)
+            "max_sentence_units": 30.0,
+            "max_sentence_duration_ms": 12000,
+            "min_piece_units": 5.0,
+            "sentence_pause_ms": 1200,
+            "clause_pause_ms": 300,
         },
     },
     "note_prefs": {

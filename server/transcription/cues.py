@@ -8,7 +8,7 @@ tune once real podcast data is available.
 from __future__ import annotations
 
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 
 from .schema import CUES_SCHEMA, Transcript, Word
 
@@ -29,6 +29,26 @@ class CueOptions:
     max_duration_ms: int = 9000
     pause_ms: int = 600
     clause_break_min_units: float = 8.0
+
+
+@dataclass(slots=True)
+class SentenceCueOptions:
+    """Sentence-first segmentation (v2).
+
+    A complete sentence becomes one cue/line. Only sentences exceeding
+    ``max_units`` or ``max_duration_ms`` are split at natural clause boundaries
+    (punctuation → conjunction → pause → balanced hard split), keeping each
+    piece at least ``min_piece_units`` units where possible.
+
+    Units: Latin words = 1, CJK characters = 0.5, punctuation = 0.
+    """
+
+    version: str = "sentence-v2"
+    max_units: float = 30.0
+    max_duration_ms: int = 12000
+    min_piece_units: float = 5.0
+    sentence_pause_ms: int = 1200
+    clause_pause_ms: int = 300
 
 
 @dataclass(slots=True)
@@ -184,15 +204,193 @@ def build_cues(transcript: Transcript, options: CueOptions | None = None) -> lis
     return cues
 
 
-def cues_document(cues: list[Cue], transcript: Transcript | None, options: CueOptions) -> dict[str, object]:
+_V2_SENTENCE_CLOSERS = "\"'”’」』）》】)]}"
+
+
+def _ends_sentence_v2(text: str) -> bool:
+    stripped = str(text or "").strip().rstrip(_V2_SENTENCE_CLOSERS).rstrip()
+    return bool(stripped) and stripped[-1] in SENTENCE_END
+
+
+def _ends_clause_v2(text: str) -> bool:
+    stripped = str(text or "").strip()
+    if _is_punctuation_token(stripped):
+        return any(ch in ",;:，、；：—–-" for ch in stripped)
+    stripped = stripped.rstrip(_V2_SENTENCE_CLOSERS).rstrip()
+    return bool(stripped) and stripped[-1] in ",;:，、；：—–-"
+
+
+_V2_EN_CONJUNCTIONS = {
+    "and", "but", "or", "so", "because", "which", "when", "while", "if",
+    "although", "though", "whereas", "yet", "that", "who", "whom", "whose",
+    "where", "unless", "nor",
+}
+_V2_CJK_CONJUNCTIONS = {
+    "因为", "所以", "但是", "但", "而且", "不过", "如果", "虽然", "然而", "并且",
+    "或者", "以及", "同时", "只要", "只有", "无论", "尽管", "既然", "于是", "然后",
+    "否则", "可是", "因此",
+}
+
+
+def _v2_token_weight(text: str) -> float:
+    if _is_punctuation_token(text):
+        return 0.0
+    return unit_weight(text)
+
+
+def _v2_units(words: list[Word]) -> float:
+    return sum(_v2_token_weight(word.text) for word in words)
+
+
+def _v2_span_ms(words: list[Word]) -> int:
+    if not words:
+        return 0
+    return max(0, max(word.end_ms for word in words) - min(word.start_ms for word in words))
+
+
+def _v2_is_conjunction(text: str) -> bool:
+    cleaned = text.strip().strip("\"'“”‘’()[]{}").strip().rstrip(",.;:!?，。；：！？、").strip().lower()
+    return bool(cleaned) and (cleaned in _V2_EN_CONJUNCTIONS or cleaned in _V2_CJK_CONJUNCTIONS)
+
+
+def _current_ends_sentence(current: list[Word]) -> bool:
+    """True when the accumulated tokens finish a sentence (incl. trailing punctuation tokens)."""
+    for word in reversed(current):
+        text = word.text.strip()
+        if not text:
+            continue
+        if _is_punctuation_token(text):
+            if any(ch in SENTENCE_END for ch in text):
+                return True
+            continue
+        return _ends_sentence_v2(text)
+    return False
+
+
+def _split_sentence_v2(words: list[Word], opts: SentenceCueOptions) -> list[list[Word]]:
+    """Recursively split an overlong sentence at the most natural boundary."""
+    n = len(words)
+    if n <= 1:
+        return [words] if words else []
+    total_units = _v2_units(words)
+    total_duration = _v2_span_ms(words)
+    if total_units <= opts.max_units and total_duration <= opts.max_duration_ms:
+        return [words]
+
+    min_piece = opts.min_piece_units
+    best: tuple[tuple[float, ...], int] | None = None
+    for i in range(1, n):
+        prev = words[i - 1]
+        cur = words[i]
+        if _is_punctuation_token(cur.text):
+            continue  # never start a piece with a bare punctuation token
+        left = words[:i]
+        right = words[i:]
+        left_units = _v2_units(left)
+        right_units = total_units - left_units
+        if left_units < min_piece or right_units < min_piece:
+            continue
+        score = 0
+        if _ends_clause_v2(prev.text):
+            score = 3
+        elif _v2_is_conjunction(cur.text):
+            score = 2
+        elif cur.start_ms - prev.end_ms >= opts.clause_pause_ms:
+            score = 1
+        if score == 0:
+            continue
+        left_dur = _v2_span_ms(left)
+        right_dur = _v2_span_ms(right)
+        fits = (
+            left_units <= opts.max_units
+            and right_units <= opts.max_units
+            and left_dur <= opts.max_duration_ms
+            and right_dur <= opts.max_duration_ms
+        )
+        rank = (
+            -(1 if fits else 0),
+            -score,
+            abs(left_units - total_units / 2.0),
+        )
+        if best is None or rank < best[0]:
+            best = (rank, i)
+
+    if best is not None:
+        cut = best[1]
+    else:
+        # No punctuation/conjunction/pause candidates (or pieces too short):
+        # split at a balanced word boundary. Prefer not to break before punctuation.
+        candidates = []
+        for i in range(1, n):
+            if _is_punctuation_token(words[i].text):
+                continue
+            left_units = _v2_units(words[:i])
+            if left_units <= 0:
+                continue
+            candidates.append((abs(left_units - total_units / 2.0), i))
+        if not candidates:
+            candidates = [(abs(i - n / 2.0), i) for i in range(1, n)]
+        cut = min(candidates)[1]
+
+    return _split_sentence_v2(words[:cut], opts) + _split_sentence_v2(words[cut:], opts)
+
+
+def build_cues_v2(transcript: Transcript, options: SentenceCueOptions | None = None) -> list[Cue]:
+    """Sentence-first cue builder (v2).
+
+    1. Group word tokens into sentences: sentence punctuation, or a pause
+       >= ``sentence_pause_ms`` between sentences lacking punctuation.
+    2. Each sentence is one cue unless it exceeds ``max_units`` /
+       ``max_duration_ms``; only then split at clause punctuation, before
+       conjunctions, at pauses >= ``clause_pause_ms``, or balanced as a last resort.
+    """
+    opts = options or SentenceCueOptions()
+    words = _flatten_words(transcript)
+
+    sentences: list[list[Word]] = []
+    current: list[Word] = []
+    for word in words:
+        if _is_punctuation_token(word.text):
+            if current:
+                current.append(word)
+            continue
+        if current:
+            ended = _current_ends_sentence(current)
+            gap = word.start_ms - max(w.end_ms for w in current)
+            if ended or gap >= opts.sentence_pause_ms:
+                sentences.append(current)
+                current = []
+        current.append(word)
+    if current:
+        sentences.append(current)
+
+    cues: list[Cue] = []
+    for sentence in sentences:
+        for piece in _split_sentence_v2(sentence, opts):
+            if not piece:
+                continue
+            start = min(word.start_ms for word in piece)
+            end = max(word.end_ms for word in piece)
+            cues.append(
+                Cue(
+                    index=len(cues) + 1,
+                    start_ms=start,
+                    end_ms=max(start, end),
+                    text=join_tokens([word.text for word in piece]),
+                    words=list(piece),
+                )
+            )
+    return cues
+
+
+def cues_document(
+    cues: list[Cue],
+    transcript: Transcript | None,
+    options: CueOptions | SentenceCueOptions,
+) -> dict[str, object]:
     doc: dict[str, object] = {
         "schema": CUES_SCHEMA,
-        "options": {
-            "max_units": options.max_units,
-            "max_duration_ms": options.max_duration_ms,
-            "pause_ms": options.pause_ms,
-            "clause_break_min_units": options.clause_break_min_units,
-        },
+        "options": asdict(options),
         "cue_count": len(cues),
         "cues": [cue.to_dict() for cue in cues],
     }

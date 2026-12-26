@@ -13,6 +13,7 @@ import {
   Package,
   Pencil,
   RefreshCw,
+  Scissors,
   Trash2,
 } from 'lucide-react'
 import {
@@ -26,6 +27,7 @@ import {
   patchEpisode,
   regenerateNote,
   removeFavorite,
+  resegmentEpisode,
   retryEpisode,
 } from '@/lib/api'
 import { cn, formatTime, safeStorageGet, safeStorageSet } from '@/lib/utils'
@@ -154,6 +156,7 @@ export default function EpisodePage() {
   const [renameOpen, setRenameOpen] = useState(false)
   const [renameValue, setRenameValue] = useState('')
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [resegmentOpen, setResegmentOpen] = useState(false)
   const [localRegenerating, setLocalRegenerating] = useState<Set<NoteModuleKey>>(new Set())
   const regenStartedAtRef = useRef(0)
   const resumedRef = useRef<string | null>(null)
@@ -491,8 +494,7 @@ export default function EpisodePage() {
   })
 
   const regenerateMutation = useMutation({
-    mutationFn: (module: NoteModuleKey) => regenerateNote(id, module),
-    onSuccess: (_data, module) => {
+    mutationFn: (module: NoteModuleKey) => regenerateNote(id, module),    onSuccess: (_data, module) => {
       regenStartedAtRef.current = Date.now()
       setLocalRegenerating((prev) => new Set(prev).add(module))
       queryClient.invalidateQueries({ queryKey: ['notes', id] })
@@ -517,6 +519,27 @@ export default function EpisodePage() {
     return set
   }, [localRegenerating, modules])
 
+  const resegmentMutation = useMutation({
+    mutationFn: () => resegmentEpisode(id),
+    onSuccess: (result) => {
+      setResegmentOpen(false)
+      invalidateAll()
+      queryClient.invalidateQueries({ queryKey: ['favorites'] })
+      const parts = [`已重新切句（${result.version}）：${result.cues_before} → ${result.cues_after} 句`]
+      if (result.notes_updated) {
+        parts.push(`重映射 ${result.items_remapped} 条笔记原文锚点`)
+      }
+      if (result.items_unverified) {
+        parts.push(`${result.items_unverified} 条未能精确匹配原文，已隐藏跳转`)
+      }
+      toast.success(parts.join('，'), { duration: 6000 })
+    },
+    onError: (error: Error) => {
+      toast.error(error.message)
+      queryClient.invalidateQueries({ queryKey: ['episode', id] })
+    },
+  })
+
   const activeJobs = episode?.active_jobs || []
   const canRegenerate =
     !!episode?.has_transcript &&
@@ -524,6 +547,7 @@ export default function EpisodePage() {
     !activeJobs.length &&
     episode?.status !== 'queued' &&
     episode?.status !== 'processing'
+  const canResegment = canRegenerate && !resegmentMutation.isPending
   const canExport = !!episode?.has_transcript
 
   if (episodeQuery.isLoading) return <EpisodeSkeleton />
@@ -582,6 +606,21 @@ export default function EpisodePage() {
           </div>
 
           <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!canResegment}
+              onClick={() => setResegmentOpen(true)}
+              title={
+                canResegment
+                  ? '按当前切句设置重新切分字幕与跟读句（不重新转写，笔记锚点自动重映射）'
+                  : '转写完成且空闲时可用'
+              }
+              aria-label="重新切句"
+            >
+              <Scissors className="size-3.5" />
+              <span className="hidden lg:inline">重新切句</span>
+            </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="sm" disabled={!canRegenerate} title={canRegenerate ? '重新生成单个笔记模块' : '转写完成且空闲时可用'}>
@@ -761,6 +800,33 @@ export default function EpisodePage() {
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Resegment dialog */}
+      <Dialog
+        open={resegmentOpen}
+        onOpenChange={(open) => {
+          if (!resegmentMutation.isPending) setResegmentOpen(open)
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>按当前方案重新切句？</DialogTitle>
+            <DialogDescription>
+              使用设置页当前选择的切句方案与参数，只重新切分字幕和跟读句（不重新转写音频，也不调用 LLM）。当前{' '}
+              {cues.length} 句可能变成不同的行数与编号；已有笔记的原文锚点会按逐字引用或时间自动重映射，极少数无法对应的条目会隐藏跳转按钮；收藏与播放进度也会按时间对齐。
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" disabled={resegmentMutation.isPending} onClick={() => setResegmentOpen(false)}>
+              取消
+            </Button>
+            <Button disabled={resegmentMutation.isPending} onClick={() => resegmentMutation.mutate()}>
+              {resegmentMutation.isPending && <Loader2 className="size-4 animate-spin" />}
+              重新切句
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
