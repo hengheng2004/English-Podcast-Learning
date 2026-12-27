@@ -10,6 +10,7 @@ only pays the model load cost once.
 from __future__ import annotations
 
 import gc
+import logging
 import os
 import re
 import threading
@@ -17,8 +18,10 @@ import wave
 from dataclasses import dataclass
 from pathlib import Path
 
-from ..cues import ends_sentence, join_tokens
+from ..cues import ends_sentence, is_cjk_char, join_tokens
 from ..schema import TRANSCRIPT_SCHEMA, Transcript
+
+logger = logging.getLogger("podcast_study.qwen3")
 
 DEFAULT_MODEL = "Qwen/Qwen3-ASR-0.6B"
 ALIGNER_MODEL = "Qwen/Qwen3-ForcedAligner-0.6B"
@@ -142,48 +145,185 @@ def unload_sessions() -> None:
             pass
 
 
-def _find_token(haystack: str, needle: str, cursor: int) -> tuple[int, int]:
+_ALIGN_WORD_RE = re.compile(
+    r"[A-Za-z0-9]+(?:['’][A-Za-z0-9]+)*"
+    r"|[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u3040-\u30ff\uac00-\ud7af]"
+)
+
+
+def _normalize_token_text(text: str) -> str:
+    """Lowercase alphanumerics only: 'onif' == 'on—if', '20' == '2.0'."""
+    return "".join(ch.lower() for ch in text if ch.isalnum())
+
+
+def _build_normalized_text(full_text: str) -> tuple[str, list[int], list[bool]]:
+    """Normalized haystack + original char index per char + unit-start flags.
+
+    A unit is a run of non-CJK alphanumerics, or one CJK character.  Matching
+    must start and end on unit boundaries, so a token like ``20`` can match
+    ``2.0`` but never the ``20`` inside ``2028``.
+    """
+    chars: list[str] = []
+    positions: list[int] = []
+    unit_starts: list[bool] = []
+    prev: str | None = None
+    for index, ch in enumerate(full_text):
+        if ch.isalnum():
+            chars.append(ch.lower())
+            positions.append(index)
+            unit_starts.append(
+                prev is None
+                or not prev.isalnum()
+                or is_cjk_char(ch)
+                or is_cjk_char(prev)
+            )
+        prev = ch
+    return "".join(chars), positions, unit_starts
+
+
+def _find_normalized(
+    norm_text: str, unit_starts: list[bool], needle: str, from_pos: int
+) -> tuple[int, int]:
+    """Find ``needle`` in normalized text, respecting original word boundaries."""
     if not needle:
         return -1, -1
-    index = haystack.find(needle, cursor)
-    if index >= 0:
-        return index, index + len(needle)
-    index = haystack.lower().find(needle.lower(), cursor)
-    if index >= 0:
-        return index, index + len(needle)
+    size = len(needle)
+    total = len(norm_text)
+    pos = norm_text.find(needle, from_pos)
+    while pos != -1:
+        end = pos + size
+        if unit_starts[pos] and (end == total or unit_starts[end]):
+            return pos, end
+        pos = norm_text.find(needle, pos + 1)
     return -1, -1
 
 
-def attach_display_text(full_text: str, tokens: list[_Token]) -> tuple[list[_Token], int]:
-    """Re-attach punctuation from the full transcript to aligned tokens.
+def _gap_fill_items(
+    full_text: str, seg_start: int, seg_end: int, time_from: int, time_to: int | None
+) -> list[dict[str, object]]:
+    """Words present in full_text but missing from the aligner token stream.
 
-    The aligner returns bare words/characters; ``result.text`` has punctuation
-    and casing.  Walk both in order and give every token its original slice,
-    moving leading punctuation onto the previous token.
+    They are emitted as extra tokens whose times are interpolated between the
+    surrounding tokens (proportional to character length), so display text is
+    never silently swallowed into a neighbour or lost.
     """
-    out: list[_Token] = []
+    if seg_end <= seg_start:
+        return []
+    chunk = full_text[seg_start:seg_end]
+    found = list(_ALIGN_WORD_RE.finditer(chunk))
+    if not found:
+        return []
+    t0 = max(0, int(time_from))
+    if time_to is None or time_to < t0:
+        t1 = t0 + 90 * max(1, seg_end - seg_start)
+    else:
+        t1 = max(t0, int(time_to))
+    total = sum(len(m.group(0)) for m in found) or 1
+    elapsed = 0
+    items: list[dict[str, object]] = []
+    for match in found:
+        word = match.group(0)
+        start = t0 + int(round((t1 - t0) * elapsed / total))
+        elapsed += len(word)
+        end = t0 + int(round((t1 - t0) * elapsed / total))
+        items.append(
+            {
+                "orig_start": seg_start + match.start(),
+                "orig_end": seg_start + match.end(),
+                "start_ms": start,
+                "end_ms": max(start, end),
+            }
+        )
+    return items
+
+
+def attach_display_text(full_text: str, tokens: list[_Token]) -> tuple[list[_Token], int]:
+    """Re-attach punctuation/casing from the full transcript to aligned tokens.
+
+    The aligner returns bare tokens that may merge words/punctuation
+    (``onif`` for ``on—if``, ``20`` for ``2.0``, ``twentysecond`` for
+    ``twenty-second``); ``result.text`` has the proper spacing/punctuation.
+
+    Alignment is done on a normalized view (lowercase alphanumerics) with word
+    boundaries, walking both sides strictly in order.  Display text is sliced
+    between consecutive matched token starts, so:
+    - every token gets exactly its own span (never the text between a stale
+      cursor and a later match — that used to glue hundreds of characters into
+      one token and duplicate text);
+    - concatenated aligner tokens map back to the original spelling
+      (``onif`` → ``on—if``, ``20`` → ``2.0``);
+    - words present only in ``full_text`` become extra tokens with interpolated
+      times; aligner tokens not present in ``full_text`` are dropped with a
+      warning instead of injecting invented text.
+    """
+    if not full_text.strip() or not tokens:
+        return [], 0
+    norm_text, positions, unit_starts = _build_normalized_text(full_text)
+
+    matched: list[dict[str, object]] = []
+    dropped: list[str] = []
     cursor = 0
     for token in tokens:
-        start, end = _find_token(full_text, token.text, cursor)
+        needle = _normalize_token_text(token.text)
+        if not needle:
+            continue  # bare punctuation is handled by the surrounding spans
+        start, end = _find_normalized(norm_text, unit_starts, needle, cursor)
         if start < 0:
-            display = token.text
-        else:
-            # Keep punctuation glued to the token, including at the very end
-            # of the transcript and closing quotes after a full stop.
-            display_end = end
-            while display_end < len(full_text) and full_text[display_end] in _PUNCT_AFTER:
-                display_end += 1
-            display = full_text[cursor:display_end].strip()
-            cursor = display_end
-        display = display.strip()
-        leading = ""
-        while display and display[0] in _TRAILING_PUNCT and len(display) > 1:
-            leading += display[0]
-            display = display[1:]
-        if leading and out:
-            out[-1].text += leading
-        out.append(_Token(text=display or token.text, start_ms=token.start_ms, end_ms=token.end_ms))
-    return out, cursor
+            dropped.append(token.text)
+            continue
+        start_ms = max(0, int(token.start_ms))
+        end_ms = max(start_ms, int(token.end_ms))
+        matched.append(
+            {
+                "orig_start": positions[start],
+                "orig_end": positions[end - 1] + 1,
+                "start_ms": start_ms,
+                "end_ms": end_ms,
+            }
+        )
+        cursor = end
+
+    if dropped:
+        logger.warning(
+            "aligner: dropped %d token(s) not found in transcript text: %s",
+            len(dropped),
+            ", ".join(repr(item) for item in dropped[:8]),
+        )
+
+    # Interleave matched tokens with any full_text words the aligner missed.
+    items: list[dict[str, object]] = []
+    prev_orig = 0
+    prev_end_ms: int | None = None
+    prev_start_ms: int | None = None
+    for index, item in enumerate(matched):
+        orig_start = int(item["orig_start"])
+        if orig_start > prev_orig:
+            if prev_end_ms is None:
+                gap_from = max(0, int(item["start_ms"]) - 90 * (orig_start - prev_orig))
+                gap_to = int(item["start_ms"])
+            else:
+                gap_from = prev_end_ms
+                gap_to = int(item["start_ms"])
+            items.extend(_gap_fill_items(full_text, prev_orig, orig_start, gap_from, gap_to))
+        items.append(item)
+        prev_orig = int(item["orig_end"])
+        prev_end_ms = int(item["end_ms"])
+        prev_start_ms = int(item["start_ms"])
+    if prev_orig < len(full_text):
+        trailing_from = prev_end_ms if prev_end_ms is not None else (prev_start_ms or 0)
+        items.extend(_gap_fill_items(full_text, prev_orig, len(full_text), trailing_from, None))
+
+    out: list[_Token] = []
+    for index, item in enumerate(items):
+        display_start = 0 if index == 0 else int(item["orig_start"])
+        display_end = int(items[index + 1]["orig_start"]) if index + 1 < len(items) else len(full_text)
+        display = full_text[display_start:display_end].strip()
+        if not display:
+            continue
+        start_ms = int(item["start_ms"])
+        end_ms = max(start_ms, int(item["end_ms"]))
+        out.append(_Token(text=display, start_ms=start_ms, end_ms=end_ms))
+    return out, (len(full_text) if out else 0)
 
 
 def group_tokens(tokens: list[_Token], pause_ms: int = 800, max_tokens: int = 60) -> list[dict]:

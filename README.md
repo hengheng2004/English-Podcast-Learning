@@ -185,7 +185,12 @@ Worker: extracting → transcribing → aligning → generating_notes → done
 - 实测这期 18:51 英文播客：385 句 → **279 行**（269 个整句 + 仅 10 个超长句拆成两段），句中截断的碎行只来自这 10 个自然拆点；`classic-v1` 原为 30% 的碎行。
 - 已有剧集不自动重切：在详情页点 **「重新切句」**（`POST /api/episodes/{id}/resegment`）按当前设置重算 `cues.json`（秒级，不重新转写、不调用 LLM）。旧笔记锚点按 `quote` 逐字在新句中重定位、定位不到再按时间回退（此时隐藏跳转按钮并计入 `items_unverified`）；`overview` 章节按时间重映射；收藏与播放进度按毫秒时间对齐；`transcripts.transcript_hash` 更新为新字幕的哈希。
 - 相关设置字段（`settings.transcription.cue`）：`version`、`max_sentence_units`、`max_sentence_duration_ms`、`min_piece_units`、`sentence_pause_ms`、`clause_pause_ms`；`classic-v1` 仍用 `max_units / max_duration_ms / pause_ms / clause_break_min_units`。
-- v2 只改「怎么把词切成行」；之前发现的 ASR 词粘连（如 `modelsthose`）属于上游 `attach_display_text`/对齐问题，尚未在此分支处理。
+- **对齐重贴标点修复（同分支）**：`attach_display_text` 改为在归一化文本（小写字母数字 + 词边界）上匹配对齐 token：
+  - 拼接 token 正确还原：`onif` → `on—if`、`20` → `2.0`、`TwentyOne` → `Twenty-One`、`twentysecond` → `twenty-second`；
+  - 每个 token 只取自己原本的字符区间（不再从旧 cursor 把中间整段文字吞进一个 token），并用原文归一化重建校验；
+  - `20` 这类数字不会误匹配到 `2028` 内部；对齐器漏掉的词按时间插值补成独立 token；对齐器多余 token（原文不存在）丢弃并记日志。
+  - 效果：用 BBC 那期 279 秒原始 chunk 回放，826 个对齐 token → 826 个显示 token，最长 token 20 字符（修复前出现 951 字符巨型 token）；还原文本与 `result.text` 归一化完全一致，不再有重复行。
+  - 已有剧集需要**重新转写**才会刷新已保存的 `transcript.json`（「重新切句」只重算切句，不重跑 ASR）。
 
 ### REST API
 

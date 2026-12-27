@@ -60,9 +60,13 @@ def test_attach_punctuation_chinese_and_missing_token():
         _Token("聊", 2100, 2300),
     ]
     out, _ = attach_display_text(text, tokens)
+    assert [t.text for t in out] == [
+        "欢", "迎", "回", "到", "播", "客。", "今", "天", "聊", "一", "聊。",
+    ]
     assert out[5].text == "客。"
     assert out[-1].text == "聊。"
-    assert out[8].text == "不存在"
+    # "不存在" is not in full_text (aligner noise) → dropped instead of injecting text.
+    assert all(t.text != "不存在" for t in out)
 
 
 def test_group_tokens_sentence_and_pause():
