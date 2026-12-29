@@ -20,6 +20,7 @@ from server.app.constants import (
 )
 from server.app.db import dumps, get_conn, loads, now_iso
 from server.app.settings_store import active_profile, load_settings
+from server.llm.custom import is_manual_item, merge_manual_items
 from server.llm.generate import build_condensed_transcript, effective_limit, generate_module
 from server.llm.prompts import render_cue_lines
 from server.llm.provider import LLMError
@@ -239,6 +240,13 @@ def generate_notes_for_episode(
             return {"module": module, "status": "failed", "error": message[:800]}
 
         content = result.content
+        if module != "overview":
+            current_items = _module_items(episode_id, module)
+            if any(is_manual_item(item) for item in current_items):
+                content = {
+                    **content,
+                    "items": merge_manual_items(module, list(content.get("items") or []), current_items),
+                }
         content_json = dumps(content)
         count = _module_count(module, content)
         cache_key = _cache_key(transcript_hash, module, result.prompt_version, result.model)
@@ -285,6 +293,16 @@ def generate_notes_for_episode(
 
     status, statuses = _overall_note_status(episode_id, configured)
     return {"status": status, "modules": statuses, "generated": generated}
+
+
+def _module_items(episode_id: str, module: str) -> list[dict[str, Any]]:
+    row = _get_module_rows(episode_id).get(module)
+    if not row:
+        return []
+    content = loads(row.get("content"), None)
+    if not isinstance(content, dict):
+        return []
+    return [item for item in (content.get("items") or []) if isinstance(item, dict)]
 
 
 def _ready_module_contents(episode_id: str, modules: list[str]) -> dict[str, dict[str, Any] | None]:

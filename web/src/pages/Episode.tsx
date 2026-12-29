@@ -19,6 +19,7 @@ import {
 import {
   addFavorite,
   deleteEpisode,
+  deleteNoteItem,
   exportUrl,
   getEpisode,
   getNotes,
@@ -68,6 +69,7 @@ import {
   replayCurrentCue,
   seekBy,
   seekToCueIndex,
+  setSelectionMode,
   stepRate,
   toggleLoopCue,
   togglePlay,
@@ -241,7 +243,9 @@ export default function EpisodePage() {
         shadowPlaysDone: 0,
         shadowWait: null,
         playbackError: null,
+        selectionMode: false,
       })
+      window.getSelection()?.removeAllRanges()
     }
   }, [id])
 
@@ -339,6 +343,11 @@ export default function EpisodePage() {
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) return
       }
       if (document.querySelector('[role="dialog"]')) return
+      if (event.key === 'Escape' && usePlayerStore.getState().selectionMode) {
+        event.preventDefault()
+        setSelectionMode(false)
+        return
+      }
       if (!usePlayerStore.getState().cues.length) return
       const key = event.key
       if (key === ' ' || key === 'Spacebar') {
@@ -430,6 +439,24 @@ export default function EpisodePage() {
       add: !active,
       body: { front, back, anchor_ms: item.start_ms, cue_id: item.cue_id },
     })
+  }
+
+  const deleteItemMutation = useMutation({
+    mutationFn: (vars: { module: NoteModuleKey; itemId: string }) =>
+      deleteNoteItem(id, vars.module, vars.itemId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['notes', id] })
+      queryClient.invalidateQueries({ queryKey: ['favorites'] })
+      toast.success('已删除条目')
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || '删除条目失败')
+      queryClient.invalidateQueries({ queryKey: ['notes', id] })
+    },
+  })
+
+  const handleDeleteItem = (module: NoteModuleKey, item: AnyItem) => {
+    deleteItemMutation.mutate({ module, itemId: item.id })
   }
 
   const activeCueIndex = usePlayerStore((s) => s.activeCueIndex)
@@ -760,6 +787,7 @@ export default function EpisodePage() {
               onRetryEpisode={() => retryMutation.mutate()}
               retrying={retryMutation.isPending}
               onToggleFavorite={handleToggleFavorite}
+              onDeleteItem={handleDeleteItem}
             />
           </div>
         </div>

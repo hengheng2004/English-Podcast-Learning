@@ -80,6 +80,16 @@
     background-color: rgba(200, 72, 46, 0);
   }
 }
+@keyframes note-flash {
+  0% {
+    box-shadow: 0 0 0 2px rgba(200, 72, 46, 0.45), 0 12px 30px -14px rgba(200, 72, 46, 0.35);
+    border-color: rgba(200, 72, 46, 0.65);
+  }
+  100% {
+    box-shadow: 0 0 0 10px rgba(200, 72, 46, 0);
+    border-color: var(--color-line);
+  }
+}
 @keyframes shimmer {
   0% {
     background-position: 200% 0;
@@ -242,6 +252,25 @@
 .lyric-line.is-flash {
   animation: lyric-flash 1.8s ease-out both;
 }
+.stage-panel ::selection {
+  background: rgba(247, 189, 120, 0.42);
+  color: #fffaf1;
+}
+.lyrics-viewport.is-selecting .lyric-line,
+.lyrics-viewport.is-selecting .lyric-line.is-past {
+  color: rgba(255, 248, 236, 0.6);
+  cursor: text;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.lyrics-viewport.is-selecting .lyric-line:hover {
+  color: rgba(255, 248, 236, 0.85);
+  background-color: transparent;
+}
+.lyrics-viewport.is-selecting .lyric-line.is-active {
+  color: #fffaf1;
+  transform: none;
+}
 .lyric-index {
   font-family: var(--font-mono);
   font-size: 0.62em;
@@ -403,6 +432,10 @@
 /* Scroll offset for notes sections under the sticky TOC */
 .notes-anchor {
   scroll-margin-top: 11.5rem;
+}
+
+.note-item-flash {
+  animation: note-flash 1.6s ease-out;
 }
 
 /* Hide number spinners for compact numeric fields */

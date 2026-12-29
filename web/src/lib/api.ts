@@ -1,6 +1,9 @@
 import type {
+  CustomItemModule,
   Episode,
   EpisodeListResponse,
+  ExcerptItem,
+  ExcerptsResponse,
   FavoriteItem,
   NotesResponse,
   ResegmentResult,
@@ -9,7 +12,15 @@ import type {
   SystemStorageResponse,
   TestConnectionResult,
   TranscriptResponse,
+  VocabItem,
+  PhraseItem,
+  ExpressionItem,
+  HardSentenceItem,
+  CultureItem,
+  PracticeItem,
 } from '@/types'
+
+export type NoteItemPayload = VocabItem | PhraseItem | ExpressionItem | HardSentenceItem | CultureItem | PracticeItem
 
 export class ApiError extends Error {
   status: number
@@ -115,6 +126,61 @@ export function regenerateNote(id: string, module: string): Promise<{ ok: boolea
 
 export function resegmentEpisode(id: string): Promise<ResegmentResult> {
   return apiFetch<ResegmentResult>(`/api/episodes/${id}/resegment`, { method: 'POST' })
+}
+
+export function addCustomNoteItem(
+  episodeId: string,
+  module: CustomItemModule,
+  body: { cue_id: string; quote: string },
+): Promise<{ ok: boolean; module: CustomItemModule; item: NoteItemPayload; count: number }> {
+  return apiFetch(`/api/episodes/${episodeId}/notes/${module}/items`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export function deleteNoteItem(
+  episodeId: string,
+  module: string,
+  itemId: string,
+): Promise<{ ok: boolean; module: string; deleted_id: string; count: number }> {
+  return apiFetch(
+    `/api/episodes/${episodeId}/notes/${encodeURIComponent(module)}/items/${encodeURIComponent(itemId)}`,
+    { method: 'DELETE' },
+  )
+}
+
+/* ------------------------------ Excerpts ------------------------------ */
+
+export function getExcerpts(episodeId: string): Promise<ExcerptsResponse> {
+  return apiFetch<ExcerptsResponse>(`/api/episodes/${episodeId}/excerpts`)
+}
+
+export function createExcerpt(
+  episodeId: string,
+  body: { original_text: string; translation?: string; cue_id?: string | null; translate?: boolean },
+): Promise<{ ok: boolean; item: ExcerptItem; translation_error: string | null }> {
+  return apiFetch(`/api/episodes/${episodeId}/excerpts`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export function updateExcerpt(
+  episodeId: string,
+  excerptId: string,
+  body: { original_text?: string; translation?: string },
+): Promise<{ ok: boolean; item: ExcerptItem }> {
+  return apiFetch(`/api/episodes/${episodeId}/excerpts/${encodeURIComponent(excerptId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  })
+}
+
+export function deleteExcerpt(episodeId: string, excerptId: string): Promise<{ ok: boolean }> {
+  return apiFetch(`/api/episodes/${episodeId}/excerpts/${encodeURIComponent(excerptId)}`, {
+    method: 'DELETE',
+  })
 }
 
 export type ExportFormat = 'srt' | 'vtt' | 'md' | 'zip' | 'txt' | 'plain' | 'transcript-md'

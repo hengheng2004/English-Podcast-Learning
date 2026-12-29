@@ -151,6 +151,8 @@ export interface Anchored {
   start_ms: number
   end_ms: number
   anchor_verified: boolean
+  /** "manual" for items added by the user in selection mode. */
+  source?: string
 }
 
 export interface VocabItem extends Anchored {
@@ -233,6 +235,27 @@ export interface NoteModuleData {
 export interface NotesResponse {
   episode_id: string
   modules: NoteModuleData[]
+}
+
+export type CustomItemModule = 'vocabulary' | 'phrases' | 'expressions' | 'hard_sentences'
+
+export interface ExcerptItem {
+  id: string
+  episode_id: string
+  original_text: string
+  translation: string
+  cue_id: string | null
+  start_ms: number | null
+  end_ms: number | null
+  anchor_verified: boolean
+  source: 'selection' | 'manual' | string
+  created_at: string
+  updated_at: string
+}
+
+export interface ExcerptsResponse {
+  items: ExcerptItem[]
+  total: number
 }
 
 /* ----------------------------- Settings ----------------------------- */

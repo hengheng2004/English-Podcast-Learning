@@ -1,6 +1,6 @@
 # 回声跟读 · Podcast Study
 
-> 本地单用户播客精听与影子跟读应用：上传音视频 → 本机转写带词级时间戳的字幕 → AI 生成锚定原文的 7 模块学习笔记 → 滚动字幕播放器 + 跟读模式 → 历史记录与收藏复习。
+> 本地单用户播客精听与影子跟读应用：上传音视频 → 本机转写带词级时间戳的字幕 → AI 生成锚定原文的 7 模块学习笔记 + 个人摘抄 → 滚动字幕播放器 + 跟读模式 → 划词添加到笔记 → 历史记录与收藏复习。
 
 - 依据交接包 `podcast-study-handover/ARCHITECTURE.md` 实施（方案、接口、DDL、提示词与验收标准以该文档为准）。
 - 形态：Mac 后台进程 + 浏览器访问 `http://127.0.0.1:8000`，只监听本机，无登录；数据全部在项目内 `data/`，模型全部在项目内 `models/hf-cache/`，整个文件夹可拷走。
@@ -16,15 +16,15 @@
 | 里程碑 | 状态 | 说明 |
 |---|---|---|
 | **P1 核心闭环** | ✅ 完成 | 上传/处理管线（ffmpeg → Qwen3-ASR + ForcedAligner → 切句 → 7 模块笔记）、首页历史、详情页（滚动字幕 + 播放/seek/倍速/单句循环/A-B/自动暂停跟读 + 7 模块笔记 + 目录 + 锚点跳转）、SQLite 持久化、设置页（多 LLM Profile + 测试连接 + 转写后端 + 笔记偏好 + 存储） |
-| **P2 体验完善** | ✅ 基本完成 | SSE 实时进度与断线重连、失败阶段重试、单模块重新生成、导出原稿 Markdown（`.md`）与 TXT（带时间戳 / 纯文本）、SRT / VTT / Markdown 笔记 / ZIP、标题搜索与排序、逐词高亮、快捷键、双语切换、单句/A-B 循环次数、收藏、长播客压缩策略、封面抽帧 |
+| **P2 体验完善** | ✅ 基本完成 | SSE 实时进度与断线重连、失败阶段重试、单模块重新生成（保留手动条目）、导出原稿 Markdown（`.md`）与 TXT（带时间戳 / 纯文本）、SRT / VTT / Markdown 笔记 / ZIP、标题搜索与排序、逐词高亮、快捷键、双语切换、单句/A-B 循环次数、收藏、长播客压缩策略、封面抽帧、**播放器选择模式**（划词生成/追加单词、词组、地道表达、长难句、摘抄）、**个人摘抄**（划词或手动新增/编辑/删除）、条目复制与删除 |
 | **P3 学习闭环** | ◐ 部分 | 复习页已做「收藏汇总 + 按模块筛选 + 回到原句」；SRS 间隔重复、录音对比跟读、说话人分离、PWA 未做 |
 
 **实测记录（本机 Apple M6 / 16 GB / macOS 27）**
 
-- 后端测试：`86 passed`（含从参考实现迁入的 23 个 schema/cues/exporters/qwen3-helper 单测）。
-- 前端单测：`9 passed`（字幕二分查找、逐词 token 重建等）；`tsc --noEmit` 与 `vite build` 通过。
+- 后端测试：`120 passed`（含从参考实现迁入的 schema/cues/exporters/qwen3-helper 单测，以及选择模式/摘抄/手动条目保留测试）。
+- 前端单测：`26 passed`（字幕二分查找、逐词 token 重建、划词解析、卡片复制文本等）；`tsc --noEmit` 与 `vite build` 通过。
 - 端到端（真实 ffmpeg + 真实 Qwen3-ASR-0.6B + ForcedAligner + Mock LLM）：22.5 秒示例 mp3 从上传到 7 个模块全部就绪约 **6 秒**；9 个跟读句、7 段，与参考实现一致。
-- 浏览器冒烟（headless Chrome via CDP）：上传 → 自动处理 → 点击歌词跳转 → 播放/暂停 → 倍速 → 逐词高亮 → 单句循环 / A-B → 键盘快捷键 → 跟读模式自动暂停并推进下一句 → 笔记时间戳跳转/闪烁 → 语言切换 → 收藏 → 单模块重生成 → 复习页回到原句 → 设置页 → 删除 → 移动端布局，全部通过且无 console error / JS 异常。
+- 浏览器冒烟（headless Chrome via CDP）：基础流程覆盖上传 → 自动处理 → 点击歌词跳转 → 播放/暂停 → 倍速 → 逐词高亮 → 单句循环 / A-B → 键盘快捷键 → 跟读模式自动暂停并推进下一句 → 笔记时间戳跳转/闪烁 → 语言切换 → 收藏 → 单模块重生成 → 复习页回到原句 → 设置页 → 删除 → 移动端布局；**选择模式流程**（`scripts/selection_smoke.py`）覆盖进入模式自动暂停、禁点击跳句、滚轮滚动、跨句拦截、单词/词组/地道表达/长难句（整句）/摘抄划词添加、手动摘抄增改删、整卡/摘抄复制、重新生成保留手动条目、删除条目、Esc/播放退出恢复原模式，全部通过且无 console error / JS 异常。
 - **1.7B 冷启动实测**：22.5 秒示例音频可正确产出 9 个跟读句，但在 16 GB 机器上首次加载触发大量内存换页（swap 约 9 GB、总耗时约 289 秒、系统卡顿）。因此**本实现默认使用轻量 0.6B**（见下方「与架构书的差异」）；1.7B 保留为设置页可选项，建议 32 GB 以上内存或关闭其他大内存应用时使用。
 
 ---
@@ -118,11 +118,14 @@ uv run python scripts/mock_llm_server.py --port 18081
 
 **详情页 `/episodes/:id`**
 - 左侧播放器（Apple Music 风格深色舞台）：当前句居中放大、已播变暗、未播半透明、上下渐隐遮罩；`requestAnimationFrame` + 二分查找驱动，逐词高亮直接改 DOM class；手动滚轮/拖拽后暂停跟随并出现「回到当前播放」；点击任意句跳到句首并闪烁高亮。
-- 控制：播放/暂停、上一句/下一句、±5s、倍速 `0.5/0.75/1/1.25/1.5/2×`（pitch 保持）、自绘进度条（缓冲/已播/跟读句刻度/A-B 标记/hover 时间/拖拽）、重播本句、**单句循环**、**A-B 循环**（默认当前句，播放中可「设 A / 设 B」）、循环次数 1 / 3 / ∞、**跟读模式**（每句播完自动暂停 N 秒或句长比例，每句可播 1/2/3 遍后自动进入下一句；空格可跳过停顿；界面实时倒计时）。
-- 快捷键（输入框/弹窗聚焦时不触发）：`Space` 播放暂停、`←/→` ±5s、`↑/↓` 上/下一句、`R` 重播本句、`L` 单句循环、`S` 跟读模式、`[` / `]` 减速/加速一档；`Esc` 关闭弹窗。
+- 控制：播放/暂停、上一句/下一句、±5s、倍速 `0.5/0.75/1/1.25/1.5/2×`（pitch 保持）、自绘进度条（缓冲/已播/跟读句刻度/A-B 标记/hover 时间/拖拽）、重播本句、**单句循环**、**A-B 循环**（默认当前句，播放中可「设 A / 设 B」）、循环次数 1 / 3 / ∞、**跟读模式**（每句播完自动暂停 N 秒或句长比例，每句可播 1/2/3 遍后自动进入下一句；空格可跳过停顿；界面实时倒计时）、**选择模式**。
+- **选择模式**（桌面鼠标）：底部模式栏开关；进入时自动暂停、禁用点击跳句/拖拽（保留滚轮滚动），再次点击或按 `Esc` 退出，点击播放也会退出并继续播放。鼠标划选**同一句内**的文字后，操作条提供 `＋单词 / ＋词组 / ＋地道表达 / ＋长难句 / ＋摘抄`：前四个入口调用当前 LLM 生成单条笔记并追加到对应模块，其中「长难句」使用所在**完整句子**作为 `quote`，其余使用选中片段；跨句选择提示「请在同一句内选择」。生成失败保留选区可重试；成功后右侧对应模块自动定位并短暂高亮新卡片。
+- 快捷键（输入框/弹窗聚焦时不触发）：`Space` 播放暂停、`←/→` ±5s、`↑/↓` 上/下一句、`R` 重播本句、`L` 单句循环、`S` 跟读模式、`[` / `]` 减速/加速一档；`Esc` 关闭弹窗/退出选择模式。
 - 进度保存：`localStorage` 每秒写 + 服务端节流 PATCH（每 5 秒 / 暂停时 / 页面隐藏或离开时 `keepalive`）；再次进入自动定位到上次所在句附近；支持 `?cue=c012` 直接定位。
-- 右侧笔记：粘性目录（7 模块 + 数量/生成中/失败状态，scrollspy 高亮，平滑滚动）、`双语 | 仅中文 | 仅英文` 全局切换；`overview` 摘要/标签/难度估计（注明「AI 估计，仅供参考」）/章节跳转；`vocabulary / phrases / expressions / hard_sentences / culture / practice` 卡片按模块专门排版；每条都有原文引用、`▶ 0:07` 时间戳、循环此句、收藏星标；已校验锚点才显示跳转。
-- 处理过程：右侧步骤进度卡（音频提取 → 转写 → 对齐与切句 → 生成笔记 x/7）、各模块就绪后逐个出现、单模块失败只在模块内显示错误 + 重试；顶部「重新切句」可按当前切句方案只重分字幕与跟读句（不重新转写、不调用 LLM，笔记锚点自动重映射）；「重新生成笔记」下拉可指定任意模块重生成；「导出」下拉含 **原稿 Markdown（`.md`）**、**原稿 TXT（带时间戳 / 纯文本，按句整理）**、SRT / WebVTT / Markdown 学习笔记、ZIP（音频 + 原稿 TXT/MD + 字幕 + 笔记 JSON + 转写/跟读句）。
+- 右侧笔记：粘性目录（7 个 AI 模块 + 第 8 项「个人摘抄」，数量/生成中/失败状态，scrollspy 高亮，平滑滚动）、`双语 | 仅中文 | 仅英文` 全局切换；`overview` 摘要/标签/难度估计（注明「AI 估计，仅供参考」）/章节跳转；`vocabulary / phrases / expressions / hard_sentences / culture / practice` 卡片按模块专门排版；每条都有原文引用、`▶ 0:07` 时间戳、循环此句、收藏星标、**复制整张卡片**、**删除**（行内二次确认，同时清掉收藏；删除不记录墓碑，也不影响重新生成逻辑）；手动添加的条目带「手动」标记；已校验锚点才显示跳转。
+- **个人摘抄**（第 8 区块，独立于 7 个 AI 模块）：每条只展示**英文原文 + 中文翻译**；可由选择模式 `＋摘抄` 添加（选中片段 + LLM 生成中文翻译，带原文锚点/时间戳；翻译失败或无 Profile 时先保存原文、译文留空可稍后编辑），也可点「添加摘抄」手动填写（无时间戳）；支持编辑原文/译文、复制、删除；不参与自动生成、不计入 7 模块进度、不显示收藏星标。
+- 手动条目与重新生成：模块「重新生成」时保留当前所有 `source=manual` 条目及其原 `id`（AI 新条目避开其 id 并跳过重复项），按时间顺序合并；已删除的条目不会复活，也不会被特殊处理。重新切句会同步重映射手动条目与摘抄的原文锚点。
+- 处理过程：右侧步骤进度卡（音频提取 → 转写 → 对齐与切句 → 生成笔记 x/7）、各模块就绪后逐个出现、单模块失败只在模块内显示错误 + 重试；顶部「重新切句」可按当前切句方案只重分字幕与跟读句（不重新转写、不调用 LLM，笔记锚点自动重映射）；「重新生成笔记」下拉可指定任意模块重生成；「导出」下拉含 **原稿 Markdown（`.md`）**、**原稿 TXT（带时间戳 / 纯文本，按句整理）**、SRT / WebVTT / Markdown 学习笔记（含个人摘抄）、ZIP（音频 + 原稿 TXT/MD + 字幕 + 笔记 JSON（含 `excerpts`）+ 转写/跟读句）。
 - 移动端：顶部「字幕 / 笔记」切换，笔记视图底部常驻迷你播放条。
 
 **设置页 `/settings`**
@@ -143,17 +146,17 @@ uv run python scripts/mock_llm_server.py --port 18081
 podcast-shadow/                   # 项目根（git 仓库）
 ├── server/
 │   ├── app/{config,constants,db,settings_store,jobs,events,serializers,main}.py
-│   ├── api/{episodes,media,settings,exports,system,favorites}.py
-│   ├── pipeline/{ingest,transcribe,postprocess,notes}.py
+│   ├── api/{episodes,media,settings,exports,system,favorites,excerpts}.py
+│   ├── pipeline/{ingest,transcribe,postprocess,notes,resegment}.py
 │   ├── transcription/{schema,cues,exporters,backends/{qwen3,apple,__init__}}.py
-│   ├── llm/{provider,schemas,prompts,validate,generate}.py
+│   ├── llm/{provider,schemas,prompts,validate,generate,custom}.py
 │   ├── media/ffmpeg.py
 │   └── worker.py
 ├── web/                          # React 19 + TS + Vite + Tailwind v4
 │   └── src/{pages,features/{player,notes,settings},components/ui,lib,hooks}
-├── scripts/{setup_models.py,mock_llm_server.py,run.py,dev.sh,build.sh,build-native.sh,browser_smoke.py,cdp_client.py}
+├── scripts/{setup_models.py,mock_llm_server.py,run.py,dev.sh,build.sh,build-native.sh,browser_smoke.py,selection_smoke.py,cdp_client.py}
 ├── native/apple_speech.swift     # 可选 Apple Speech helper（二进制 bin/ 已 gitignore）
-├── tests/                        # pytest：86 个用例
+├── tests/                        # pytest：120 个用例
 ├── models/hf-cache/              # 本地模型缓存（gitignore）
 ├── data/                         # app.sqlite3 + library/<episode-id>/（gitignore）
 ├── docs/screenshots/             # README 截图
@@ -204,9 +207,13 @@ Worker: extracting → transcribing → aligning → generating_notes → done
 | GET | `/api/episodes/{id}/events` | SSE 进度流（`Last-Event-ID`） |
 | GET | `/api/episodes/{id}/transcript` | transcript 元数据 + cues（含词级时间戳） |
 | GET | `/api/episodes/{id}/notes` | 7 个模块的状态、内容、模型、错误 |
-| POST | `/api/episodes/{id}/notes/{module}/regenerate` | 单模块重新生成 |
+| POST | `/api/episodes/{id}/notes/{module}/regenerate` | 单模块重新生成（保留 `source=manual` 手动条目及其 id） |
+| POST | `/api/episodes/{id}/notes/{module}/items` | 选择模式：从 `{cue_id, quote}` 生成单条笔记并追加（支持 `vocabulary/phrases/expressions/hard_sentences`；校验 quote 逐字来自该 cue；去重；同步调用 LLM） |
+| DELETE | `/api/episodes/{id}/notes/{module}/items/{item_id}` | 删除单个笔记条目并清除其收藏（不记录墓碑，不影响重新生成） |
+| GET / POST | `/api/episodes/{id}/excerpts` | 个人摘抄列表 / 新增（可带 `cue_id` 锚点并自动翻译；也可手动填原文+译文） |
+| PATCH / DELETE | `/api/episodes/{id}/excerpts/{excerpt_id}` | 编辑摘抄原文/译文 / 删除摘抄 |
 | GET | `/api/episodes/{id}/audio` / `cover` | 支持 `Range`/`206` 的音频 / 封面 |
-| GET | `/api/episodes/{id}/export/{srt,vtt,md,zip,txt,plain,transcript-md}` | 导出：SRT / WebVTT / Markdown 学习笔记（`md`）/ ZIP（含 `transcript.txt`、`transcript.md` 原稿）/ **原稿 TXT**（`txt` 带 `[mm:ss]` 时间戳、`plain` 纯文本）/ **原稿 Markdown**（`transcript-md`：`# 标题` + 元信息引用 + 每句一条带时间戳的列表项）；原稿均把被切碎的跟读句按标点合并回完整句子 |
+| GET | `/api/episodes/{id}/export/{srt,vtt,md,zip,txt,plain,transcript-md}` | 导出：SRT / WebVTT / Markdown 学习笔记（`md`，含个人摘抄）/ ZIP（含 `transcript.txt`、`transcript.md` 原稿、`notes.json` 的 `excerpts`）/ **原稿 TXT**（`txt` 带 `[mm:ss]` 时间戳、`plain` 纯文本）/ **原稿 Markdown**（`transcript-md`：`# 标题` + 元信息引用 + 每句一条带时间戳的列表项）；原稿均把被切碎的跟读句按标点合并回完整句子 |
 | GET / PUT | `/api/settings` | 设置（API Key 脱敏；PUT 时脱敏占位/留空表示保留原 Key） |
 | POST | `/api/settings/llm/test` | 用草稿或已存 Profile 做最小连通性测试 |
 | GET | `/api/system/models` / `storage` | 模型就绪状态、后端可用性、存储占用 |
@@ -226,19 +233,22 @@ Worker: extracting → transcribing → aligning → generating_notes → done
 ## 6. 测试与验证
 
 ```sh
-# 后端（86 passed）
+# 后端（120 passed）
 uv run pytest -q
 
-# 前端单测 + 类型检查 + 构建（9 passed）
+# 前端单测 + 类型检查 + 构建（26 passed）
 (cd web && pnpm test && pnpm build)
 
 # 浏览器端到端冒烟（需要 API+worker 运行、mock LLM 运行、Chrome 已安装）
 uv run python scripts/mock_llm_server.py --port 18081 &
 uv run python scripts/run.py --no-reload &
 uv run python scripts/browser_smoke.py --shots /tmp/podcast-study-shots
+
+# 选择模式/摘抄/删除/复制/重生成保留 专项冒烟（建议用隔离的 PODCAST_STUDY_DATA_DIR + 独立端口）
+uv run python scripts/selection_smoke.py --base http://127.0.0.1:8010 --episode ep_845b7364cfb9
 ```
 
-后端测试重点覆盖：锚点校验（原句、归一化、相邻迁移、多匹配、缺失、去重、截断、排序编号、practice 仅 cue、overview 章节交换/丢弃）、Provider（降级与缓存、显式模式不降级、429/5xx 重试与 Retry-After、401 不重试、JSON 修复轮、测试连接）、模块生成（无效比例触发修复、合并、截断、overview 修复、practice 上下文、text 模式、长播客分段压缩）、API（上传校验与限额、搜索排序、PATCH、重试、Range 206/416、封面、配置脱敏与保留 Key、测试连接用已存 Key、模块重生成冲突、四种导出、SSE 快照/Last-Event-ID、收藏、系统状态）以及完整管线（mock ASR + mock LLM：ready/partial、无 Profile、失败重试续跑、单模块失败隔离、单模块重生成、手动按需生成模式）。
+后端测试重点覆盖：锚点校验（原句、归一化、相邻迁移、多匹配、缺失、去重、截断、排序编号、practice 仅 cue、overview 章节交换/丢弃）、Provider（降级与缓存、显式模式不降级、429/5xx 重试与 Retry-After、401 不重试、JSON 修复轮、测试连接）、模块生成（无效比例触发修复、合并、截断、overview 修复、practice 上下文、text 模式、长播客分段压缩）、API（上传校验与限额、搜索排序、PATCH、重试、Range 206/416、封面、配置脱敏与保留 Key、测试连接用已存 Key、模块重生成冲突、四种导出、SSE 快照/Last-Event-ID、收藏、系统状态、**选择模式单条生成与锚点/去重、条目删除与收藏清理、重生成保留手动条目、个人摘抄增删改与导出、重新切句重映射摘抄**）以及完整管线（mock ASR + mock LLM：ready/partial、无 Profile、失败重试续跑、单模块失败隔离、单模块重生成、手动按需生成模式）。
 
 ---
 
@@ -248,6 +258,8 @@ uv run python scripts/browser_smoke.py --shots /tmp/podcast-study-shots
 - **A-B 循环**：开启时 A/B 默认为当前句起止；循环中可用「设 A」「设 B」用当前播放位置重设；次数逻辑同单句循环；手动跳到区间外自动退出循环。
 - **跟读模式**：每句播完立即暂停，等待 N 秒（固定 1–10 s，默认 3 s；或句长 × 0.6/0.8/1.0/1.2 倍，至少 0.8 s、最多 12 s），期间可直接点「播放/暂停」或按空格跳过等待。每句可设 1/2/3 遍：未播满则从本句开头重播，播满后进入下一句；末句播完等待后停止。跟读模式与单句循环 / A-B 互斥；手动点歌词、点笔记时间戳或跳转会把当前句的播放计数归零。
 - **逐词高亮（Aa）**：默认关闭（句级高亮）；开启后当前句未唱到的词变淡、已唱过的词变暖金色；前端重建词 token 时会校验与 `cue.text` 一致，不一致自动回退整句文本。
+- **选择模式**：仅桌面鼠标；进入时暂停播放并禁用歌词点击跳句/拖拽，歌词变为可选中文本，滚轮仍可滚动；同一句内划选后操作条提供 5 个入口；跨句选择提示「请在同一句内选择」；`Esc` 或再次点击模式按钮/点击播放退出。
+- **个人摘抄**：独立 `excerpts` 表，不混入 7 个 AI 模块的 `note_modules`；划词摘抄带 `cue_id/start_ms/end_ms` 锚点（`resegment` 同步重映射），手动摘抄无时间戳；导出 Markdown/ZIP 时包含全部摘抄。
 - **进度恢复**：取 `localStorage` 与服务端 `last_played_ms` 较大值；距结尾 1.5 s 内视为已听完不恢复；恢复到包含该毫秒的句子开头。
 - **播放容错**：音频加载/解码出错或播放时钟卡住超过 4 秒时，播放器会自动重载同一音频并从当前位置续播（最多连续自动恢复 2 次）；仍失败时在控制条上方显示原因与「重新加载音频」按钮，不再静默失败。损坏/不支持的音频会直接提示格式或解码错误。
 

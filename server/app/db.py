@@ -97,6 +97,22 @@ CREATE TABLE IF NOT EXISTS favorites (
 );
 CREATE INDEX IF NOT EXISTS idx_favorites_episode ON favorites(episode_id);
 
+-- 个人摘抄 (user-curated excerpts: original English + Chinese translation)
+CREATE TABLE IF NOT EXISTS excerpts (
+  id TEXT PRIMARY KEY,
+  episode_id TEXT NOT NULL,
+  original_text TEXT NOT NULL,
+  translation TEXT NOT NULL DEFAULT '',
+  cue_id TEXT,
+  start_ms INTEGER,
+  end_ms INTEGER,
+  anchor_verified INTEGER NOT NULL DEFAULT 0,
+  source TEXT NOT NULL DEFAULT 'manual',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_excerpts_episode ON excerpts(episode_id, created_at);
+
 -- P3 preview: simple review items (kept for forward compatibility)
 CREATE TABLE IF NOT EXISTS review_items (
   id TEXT PRIMARY KEY,

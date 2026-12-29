@@ -21,6 +21,7 @@ interface ModuleSectionProps {
   favoriteKeys: Set<string>
   onRegenerate: (module: NoteModuleKey) => void
   onToggleFavorite: (module: NoteModuleKey, item: AnyItem) => void
+  onDeleteItem: (module: NoteModuleKey, item: AnyItem) => void
 }
 
 function GeneratingPlaceholder({ label }: { label: string }) {
@@ -48,6 +49,7 @@ export function ModuleSection({
   favoriteKeys,
   onRegenerate,
   onToggleFavorite,
+  onDeleteItem,
 }: ModuleSectionProps) {
   const key = module.module
   const content = module.content
@@ -105,6 +107,8 @@ export function ModuleSection({
                   index={itemIndex + 1}
                   isFavorite={favoriteKeys.has(`${key}:${item.id}`)}
                   onToggleFavorite={onToggleFavorite}
+                  onDelete={() => onDeleteItem(key, item)}
+                  deleteDisabled={regenerating || isGenerating}
                 />
               ))}
             </div>
@@ -160,6 +164,8 @@ export function ModuleSection({
                       index={itemIndex + 1}
                       isFavorite={favoriteKeys.has(`${key}:${item.id}`)}
                       onToggleFavorite={onToggleFavorite}
+                      onDelete={() => onDeleteItem(key, item)}
+                      deleteDisabled={regenerating || isGenerating}
                     />
                   ))}
                 </div>

@@ -213,6 +213,7 @@ def resegment_episode(episode_id: str, settings: dict[str, Any] | None = None) -
         "sections_remapped": 0,
         "sections_dropped": 0,
         "favorites_updated": 0,
+        "excerpts_updated": 0,
     }
 
     with get_conn() as conn:
@@ -280,6 +281,42 @@ def resegment_episode(episode_id: str, settings: dict[str, Any] | None = None) -
                 (target["id"], int(target["start_ms"]), favorite["id"]),
             )
             stats["favorites_updated"] += 1
+
+        try:
+            excerpt_rows = conn.execute(
+                "SELECT id, original_text, cue_id, start_ms, end_ms, anchor_verified "
+                "FROM excerpts WHERE episode_id = ? AND cue_id IS NOT NULL",
+                (episode_id,),
+            ).fetchall()
+        except Exception:  # noqa: BLE001 - table absent on very old DBs
+            excerpt_rows = []
+        for row in excerpt_rows:
+            item = {
+                "quote": row["original_text"],
+                "cue_id": row["cue_id"],
+                "start_ms": row["start_ms"],
+                "end_ms": row["end_ms"],
+            }
+            changed, remapped, unverified = _remap_item(
+                "vocabulary", item, new_cues, normalized_new, prev_by_id
+            )
+            if not remapped:
+                continue
+            if changed or bool(row["anchor_verified"]) != bool(item.get("anchor_verified")):
+                conn.execute(
+                    "UPDATE excerpts SET cue_id = ?, start_ms = ?, end_ms = ?, anchor_verified = ?, updated_at = ? "
+                    "WHERE episode_id = ? AND id = ?",
+                    (
+                        item["cue_id"],
+                        item["start_ms"],
+                        item["end_ms"],
+                        1 if item.get("anchor_verified") and not unverified else 0,
+                        now,
+                        episode_id,
+                        row["id"],
+                    ),
+                )
+                stats["excerpts_updated"] += 1
 
     logger.info("episode %s resegmented (%s): %s", episode_id, version, stats)
     return stats

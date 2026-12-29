@@ -199,6 +199,7 @@ def build_markdown(
     episode: dict[str, Any],
     cues_doc: dict[str, Any],
     modules: dict[str, dict[str, Any]],
+    excerpts: list[dict[str, Any]] | None = None,
 ) -> str:
     duration = int(episode.get("duration_ms") or 0)
     lines: list[str] = [f"# {episode.get('title') or '播客学习笔记'}", ""]
@@ -261,6 +262,25 @@ def build_markdown(
             continue
         for i, item in enumerate(items, start=1):
             lines.extend(_render_item(module, i, item))
+        lines.append("")
+
+    if excerpts:
+        lines.append("## 个人摘抄")
+        lines.append("")
+        for i, excerpt in enumerate(excerpts, start=1):
+            lines.append(f"### {i}. 摘抄")
+            lines.append("")
+            original = str(excerpt.get("original_text") or "").strip()
+            start = excerpt.get("start_ms")
+            if excerpt.get("anchor_verified") and isinstance(start, (int, float)):
+                lines.append(f"> {original} — {_stamp(int(start))}")
+            else:
+                lines.append(f"> {original}")
+            lines.append("")
+            translation = str(excerpt.get("translation") or "").strip()
+            if translation:
+                lines.append(f"**译文**：{translation}")
+                lines.append("")
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 
@@ -401,6 +421,9 @@ def export_episode(episode_id: str, fmt: str):
     cues = _cue_objects(cues_doc)
     base = _safe_filename(str(episode.get("title") or ""))
     modules = _load_modules(episode_id)
+    from server.api.excerpts import list_excerpts
+
+    excerpts = list_excerpts(episode_id)
 
     if fmt == "srt":
         return Response(
@@ -414,7 +437,7 @@ def export_episode(episode_id: str, fmt: str):
             media_type="text/vtt; charset=utf-8",
             headers=_attachment_headers(f"{base}.vtt"),
         )
-    markdown = build_markdown(episode, cues_doc, modules)
+    markdown = build_markdown(episode, cues_doc, modules, excerpts)
     if fmt == "md":
         return Response(
             content=markdown.encode("utf-8"),
@@ -462,6 +485,7 @@ def export_episode(episode_id: str, fmt: str):
                 }
                 for module in MODULES
             ],
+            "excerpts": excerpts,
         }
         archive.writestr("notes.json", json.dumps(notes_payload, ensure_ascii=False, indent=2))
         for name in ("transcript.json", "cues.json"):

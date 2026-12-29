@@ -1,6 +1,9 @@
-import type { ReactNode } from 'react'
-import { Lightbulb, Quote as QuoteIcon, Sparkles } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { Check, Copy, Lightbulb, Quote as QuoteIcon, Sparkles, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
+import { copyToClipboard } from '@/lib/clipboard'
+import { formatItemForCopy } from '@/lib/itemFormat'
 import { Badge } from '@/components/ui/badge'
 import type {
   CultureItem,
@@ -20,14 +23,48 @@ interface ItemActionsProps {
   item: AnyItem
   isFavorite: boolean
   onToggleFavorite: () => void
+  copied: boolean
+  onCopy: () => void
+  onDelete: () => void
+  deleteDisabled: boolean
 }
 
-function ItemActions({ item, isFavorite, onToggleFavorite }: ItemActionsProps) {
+function ItemActions({
+  item,
+  isFavorite,
+  onToggleFavorite,
+  copied,
+  onCopy,
+  onDelete,
+  deleteDisabled,
+}: ItemActionsProps) {
   return (
     <div className="flex shrink-0 items-center gap-0.5">
+      <button
+        type="button"
+        onClick={onCopy}
+        title="复制整张卡片"
+        aria-label="复制整张卡片"
+        className={cn(
+          'inline-flex size-7 items-center justify-center rounded-full transition',
+          copied ? 'text-moss' : 'text-ink-faint hover:bg-ink/[0.06] hover:text-ink',
+        )}
+      >
+        {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+      </button>
       <TimestampButton cueId={item.cue_id} startMs={item.start_ms} verified={item.anchor_verified} />
       <LoopCueButton cueId={item.cue_id} startMs={item.start_ms} verified={item.anchor_verified} />
       <FavoriteButton active={isFavorite} onToggle={onToggleFavorite} />
+      <button
+        type="button"
+        onClick={onDelete}
+        disabled={deleteDisabled}
+        title={deleteDisabled ? '正在生成中，暂时无法删除' : '删除条目'}
+        aria-label="删除条目"
+        className="inline-flex size-7 items-center justify-center rounded-full text-ink-faint transition hover:bg-danger/10 hover:text-danger disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-ink-faint"
+      >
+        <Trash2 className="size-3.5" />
+      </button>
     </div>
   )
 }
@@ -48,25 +85,54 @@ function Quote({ text, className }: { text?: string; className?: string }) {
 
 function CardShell({
   index,
+  module,
   children,
   item,
   isFavorite,
   onToggleFavorite,
+  onDelete,
+  deleteDisabled,
 }: {
   index: number
+  module: NoteModuleKey
   children: ReactNode
   item: AnyItem
   isFavorite: boolean
   onToggleFavorite: () => void
+  onDelete?: () => void
+  deleteDisabled?: boolean
 }) {
+  const [copied, setCopied] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const canDelete = !!onDelete && !deleteDisabled
+
+  const handleCopy = async () => {
+    try {
+      await copyToClipboard(formatItemForCopy(module, item))
+      setCopied(true)
+      toast.success('已复制到剪贴板')
+      window.setTimeout(() => setCopied(false), 1600)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '复制失败')
+    }
+  }
+
   return (
-    <article className="group relative rounded-2xl border border-line bg-card/70 p-4 transition-all duration-200 hover:border-line-strong hover:bg-card hover:shadow-paper sm:p-5">
+    <article
+      data-item-id={item.id}
+      className="note-item-card group relative rounded-2xl border border-line bg-card/70 p-4 transition-all duration-200 hover:border-line-strong hover:bg-card hover:shadow-paper sm:p-5"
+    >
       <span className="absolute right-4 top-3 font-mono text-[10px] tracking-wider text-ink-faint/60 sm:right-5">
         {String(index).padStart(2, '0')}
       </span>
       {children}
       <div className="mt-4 flex items-center justify-between gap-3 border-t border-line/60 pt-3">
         <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-faint">
+          {item.source === 'manual' && (
+            <span className="rounded-full bg-accent-soft px-1.5 py-0.5 text-[10px] font-medium text-accent-deep">
+              手动
+            </span>
+          )}
           {item.anchor_verified ? (
             <span className="inline-flex items-center gap-1">
               <QuoteIcon className="size-3" />
@@ -76,7 +142,41 @@ function CardShell({
             <span>未验证锚点</span>
           )}
         </div>
-        <ItemActions item={item} isFavorite={isFavorite} onToggleFavorite={onToggleFavorite} />
+        {confirming ? (
+          <div className="flex shrink-0 items-center gap-1.5 text-[11px] text-ink-faint">
+            <span>删除这条？</span>
+            <button
+              type="button"
+              disabled={!canDelete}
+              onClick={() => {
+                setConfirming(false)
+                onDelete?.()
+              }}
+              className="rounded-full bg-danger px-2.5 py-1 font-medium text-white transition hover:bg-danger/90 disabled:opacity-40"
+            >
+              确认
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirming(false)}
+              className="rounded-full px-2 py-1 transition hover:bg-ink/[0.06] hover:text-ink"
+            >
+              取消
+            </button>
+          </div>
+        ) : (
+          <ItemActions
+            item={item}
+            isFavorite={isFavorite}
+            onToggleFavorite={onToggleFavorite}
+            copied={copied}
+            onCopy={() => void handleCopy()}
+            onDelete={() => {
+              if (canDelete) setConfirming(true)
+            }}
+            deleteDisabled={!canDelete}
+          />
+        )}
       </div>
     </article>
   )
@@ -88,18 +188,29 @@ interface NoteItemCardProps {
   index: number
   isFavorite: boolean
   onToggleFavorite: (module: NoteModuleKey, item: AnyItem) => void
+  onDelete?: () => void
+  deleteDisabled?: boolean
 }
 
-export function NoteItemCard({ module, item, index, isFavorite, onToggleFavorite }: NoteItemCardProps) {
+export function NoteItemCard({
+  module,
+  item,
+  index,
+  isFavorite,
+  onToggleFavorite,
+  onDelete,
+  deleteDisabled,
+}: NoteItemCardProps) {
   const lang = useNoteLang()
   const zh = showZh(lang)
   const en = showEn(lang)
   const toggle = () => onToggleFavorite(module, item)
+  const shellProps = { index, module, item, isFavorite, onToggleFavorite: toggle, onDelete, deleteDisabled }
 
   if (module === 'vocabulary') {
     const v = item as VocabItem
     return (
-      <CardShell index={index} item={v} isFavorite={isFavorite} onToggleFavorite={toggle}>
+      <CardShell {...shellProps}>
         <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 pr-8">
           <h4 className="font-serif text-[21px] font-semibold leading-tight tracking-tight text-ink">{v.word}</h4>
           {v.phonetic && <span className="font-mono text-xs text-ink-faint">{v.phonetic}</span>}
@@ -128,7 +239,7 @@ export function NoteItemCard({ module, item, index, isFavorite, onToggleFavorite
   if (module === 'phrases') {
     const p = item as PhraseItem
     return (
-      <CardShell index={index} item={p} isFavorite={isFavorite} onToggleFavorite={toggle}>
+      <CardShell {...shellProps}>
         <h4 className="pr-8 font-serif text-[20px] font-semibold leading-snug tracking-tight text-ink">{p.phrase}</h4>
         <div className="mt-2 space-y-1.5">
           {zh && p.meaning_zh && <p className="text-[15px] font-medium leading-relaxed text-ink">{p.meaning_zh}</p>}
@@ -148,7 +259,7 @@ export function NoteItemCard({ module, item, index, isFavorite, onToggleFavorite
   if (module === 'expressions') {
     const e = item as ExpressionItem
     return (
-      <CardShell index={index} item={e} isFavorite={isFavorite} onToggleFavorite={toggle}>
+      <CardShell {...shellProps}>
         <div className="flex flex-wrap items-center gap-2 pr-8">
           <h4 className="font-serif text-[20px] font-semibold leading-snug tracking-tight text-ink">{e.expression}</h4>
           {e.register && (
@@ -190,7 +301,7 @@ export function NoteItemCard({ module, item, index, isFavorite, onToggleFavorite
     const h = item as HardSentenceItem
     const structure = h.structure || { main_clause: '', clauses: [], modifiers: [] }
     return (
-      <CardShell index={index} item={h} isFavorite={isFavorite} onToggleFavorite={toggle}>
+      <CardShell {...shellProps}>
         <Quote text={h.quote} className="border-accent/70 pr-8 font-serif text-[17px] not-italic font-medium text-ink" />
         {zh && h.translation_zh && (
           <p className="mt-3 text-[14px] leading-relaxed text-ink-soft">
@@ -246,7 +357,7 @@ export function NoteItemCard({ module, item, index, isFavorite, onToggleFavorite
     const c = item as CultureItem
     const inTranscript = c.grounding === 'in_transcript'
     return (
-      <CardShell index={index} item={c} isFavorite={isFavorite} onToggleFavorite={toggle}>
+      <CardShell {...shellProps}>
         <div className="flex flex-wrap items-center gap-2 pr-8">
           <h4 className="font-serif text-[19px] font-semibold leading-snug tracking-tight text-ink">{c.title}</h4>
           <Badge variant={inTranscript ? 'moss' : 'amber'} className="font-normal">
@@ -287,7 +398,7 @@ export function NoteItemCard({ module, item, index, isFavorite, onToggleFavorite
   }
   const words = p.sample_answer_en ? p.sample_answer_en.trim().split(/\s+/).length : 0
   return (
-    <CardShell index={index} item={p} isFavorite={isFavorite} onToggleFavorite={toggle}>
+    <CardShell {...shellProps}>
       <div className="flex flex-wrap items-center gap-2 pr-8">
         <Badge variant="accent" className="font-medium">
           {kindLabel[p.kind] || p.kind}

@@ -239,6 +239,107 @@ def build_items(module: str, cues: list[dict[str, Any]]) -> dict[str, Any]:
     return {"items": items}
 
 
+def _section_after(text: str, prefix: str) -> str:
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        if line.startswith(prefix):
+            out: list[str] = []
+            for nxt in lines[i + 1 :]:
+                if nxt.startswith("## "):
+                    break
+                if nxt.strip():
+                    out.append(nxt.strip())
+            return " ".join(out).strip()
+    return ""
+
+
+def build_custom_item(user_text: str, module: str) -> dict[str, Any]:
+    """Answer selection-mode single-item prompts with a minimal valid object."""
+    selected = _section_after(user_text, "## 用户选中片段")
+    full = _section_after(user_text, "## 所在完整句")
+    cue_match = re.search(r"cue_id\s*=\s*([A-Za-z0-9_]+)", user_text)
+    cue_id = cue_match.group(1) if cue_match else "c001"
+    words = re.findall(r"[A-Za-z][A-Za-z'’\-]*", selected) or re.findall(r"[A-Za-z][A-Za-z'’\-]*", full)
+    if module == "vocabulary":
+        word = max(words, key=len) if words else "word"
+        return {
+            "word": word,
+            "phonetic": "",
+            "pos": "n.",
+            "meaning_zh": f"（Mock）{word} 的中文释义",
+            "meaning_en": f"(Mock) an English definition of {word}",
+            "quote": selected,
+            "cue_id": cue_id,
+            "usage_note": "（Mock）常见搭配与用法提示",
+            "exam_tag": "IELTS 高频",
+        }
+    if module == "phrases":
+        parts = selected.split()[:6] or full.split()[:3] or ["phrase"]
+        phrase = " ".join(parts).strip(".,!?;:\"'“”")
+        return {
+            "phrase": phrase,
+            "meaning_zh": "（Mock）短语释义",
+            "meaning_en": "(Mock) phrase definition",
+            "quote": selected,
+            "cue_id": cue_id,
+            "usage_note": "（Mock）使用场景与后接成分",
+        }
+    if module == "expressions":
+        parts = selected.split()[:8] or full.split()[:4] or ["expression"]
+        expression = " ".join(parts).strip(".,!?;:\"'“”")
+        return {
+            "expression": expression,
+            "literal": "（Mock）字面意思",
+            "meaning_zh": "（Mock）实际含义与使用场合",
+            "meaning_en": "(Mock) meaning and usage",
+            "why_natural": "（Mock）简短自然、贴合语境。",
+            "register": "spoken",
+            "reuse_tip": "（Mock）把关键结构换掉即可复用。",
+            "quote": selected,
+            "cue_id": cue_id,
+        }
+    # hard_sentences
+    return {
+        "quote": full or selected,
+        "cue_id": cue_id,
+        "translation_zh": f"（Mock）{full or selected} 的中文翻译",
+        "structure": {
+            "main_clause": full or selected,
+            "clauses": ["（Mock）从句/非谓语结构说明"],
+            "modifiers": ["（Mock）修饰成分说明"],
+        },
+        "breakdown_zh": "（Mock）语法拆解与理解要点。",
+        "pattern_to_reuse": "（Mock）可复用句型框架",
+    }
+
+
+MOCK_TRANSLATIONS = {
+    "welcome back to the daily english podcast.": "欢迎回到每日英语播客。",
+    "today we're talking about how to practice shadowing with real conversations.": "今天我们来聊聊如何用真实对话练习影子跟读。",
+    "shadowing means listening to a sentence and repeating it immediately,": "影子跟读是指听一句话并立刻复述，",
+    "copying the speaker's rhythm and intonation.": "模仿说话者的节奏和语调。",
+    "let's begin with a short example.": "我们先从一个简短的例子开始。",
+    "i used to think that fluency was about speed,": "我曾经以为流利就是语速快，",
+    "but now i know it's about control.": "但现在我知道它关乎掌控。",
+    "great job.": "干得漂亮！",
+    "let's try it one more time.": "我们再试一次。",
+    "one more time": "再来一次。",
+    "a short example": "一个简短的例子。",
+    "short example": "简短的例子。",
+    "real conversations": "真实对话。",
+    "but now i know": "但现在我知道",
+    "great": "干得漂亮！",
+}
+
+
+def build_translation(user_text: str) -> dict[str, Any]:
+    body = _section_after(user_text, "## 选中原文")
+    original = body.split("所在完整句（仅供理解语境）")[0].strip()
+    key = re.sub(r"\s+", " ", original).strip().lower()
+    translation = MOCK_TRANSLATIONS.get(key) or f"（示例译文）{original}"
+    return {"translation": translation}
+
+
 def build_digest(cues: list[dict[str, Any]], user_text: str) -> dict[str, Any]:
     quotes = []
     for cue in cues[:1] + cues[-1:]:
@@ -258,7 +359,13 @@ def respond(body: dict[str, Any]) -> dict[str, Any]:
             user_text = str(message.get("content") or "")
             break
     cues = load_cues()
-    if "长播客分段摘要" in user_text[:400]:
+    if "## 选中原文" in user_text[:800]:
+        content = build_translation(user_text)
+    elif "基于用户选中的原文生成一条" in user_text[:600]:
+        match = MODULE_RE.search(user_text[:400])
+        module = match.group(1) if match else "vocabulary"
+        content = build_custom_item(user_text, module)
+    elif "长播客分段摘要" in user_text[:400]:
         content = build_digest(cues, user_text)
     else:
         match = MODULE_RE.search(user_text[:300])

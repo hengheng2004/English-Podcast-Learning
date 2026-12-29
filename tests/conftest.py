@@ -25,7 +25,7 @@ def clean_db():
 
     init_db()
     with get_conn() as conn:
-        for table in ("favorites", "events", "jobs", "note_modules", "transcripts", "episodes", "settings", "review_items"):
+        for table in ("favorites", "excerpts", "events", "jobs", "note_modules", "transcripts", "episodes", "settings", "review_items"):
             conn.execute(f"DELETE FROM {table}")
     for child in config.LIBRARY_DIR.glob("*"):
         import shutil

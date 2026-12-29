@@ -81,6 +81,7 @@ interface PlayerStore extends PlayerPrefs {
   shadowPlaysDone: number
   shadowWait: ShadowWaitState | null
   playbackError: string | null
+  selectionMode: boolean
 
   initEpisode: (episodeId: string, cues: Cue[], durationMs: number) => void
   clearEpisode: () => void
@@ -103,6 +104,7 @@ interface PlayerStore extends PlayerPrefs {
   setShadowRatio: (ratio: number) => void
   setShadowWait: (wait: ShadowWaitState | null) => void
   setPlaybackError: (message: string | null) => void
+  setSelectionMode: (enabled: boolean) => void
   resetLoopsForSeek: () => void
 }
 
@@ -140,6 +142,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
     shadowPlaysDone: 0,
     shadowWait: null,
     playbackError: null,
+    selectionMode: false,
 
     initEpisode: (episodeId, cues, durationMs) => {
       const s = get()
@@ -157,6 +160,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
         shadowPlaysDone: 0,
         shadowWait: null,
         playbackError: null,
+        selectionMode: false,
         rate: s.rate,
       })
     },
@@ -176,6 +180,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
         shadowPlaysDone: 0,
         shadowWait: null,
         playbackError: null,
+        selectionMode: false,
       })
     },
 
@@ -279,6 +284,9 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
     setShadowWait: (wait) => set({ shadowWait: wait }),
     setPlaybackError: (message) => {
       if (get().playbackError !== message) set({ playbackError: message })
+    },
+    setSelectionMode: (enabled) => {
+      if (get().selectionMode !== enabled) set({ selectionMode: enabled })
     },
 
     resetLoopsForSeek: () => {

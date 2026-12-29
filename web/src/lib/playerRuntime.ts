@@ -23,7 +23,7 @@ export const playerRuntime: {
 export const lyricsDom: {
   viewport: HTMLDivElement | null
   track: HTMLDivElement | null
-  lineEls: Array<HTMLButtonElement | null>
+  lineEls: Array<HTMLElement | null>
   wordEls: Array<Array<HTMLSpanElement | null>>
 } = {
   viewport: null,

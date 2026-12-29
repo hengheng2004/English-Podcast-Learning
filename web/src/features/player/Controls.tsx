@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import {
   AlertTriangle,
   Mic,
+  MousePointer2,
   Pause,
   Play,
   Repeat,
@@ -34,6 +35,7 @@ import {
   toggleAbLoop,
   toggleLoopCue,
   togglePlay,
+  toggleSelectionMode,
   toggleShadowing,
   toggleWordHighlight,
 } from './playerActions'
@@ -106,6 +108,7 @@ export function Controls({ favoriteCue, onToggleFavoriteCue, favoriteDisabled }:
   const shadowPlays = usePlayerStore((s) => s.shadowPlays)
   const shadowPlaysDone = usePlayerStore((s) => s.shadowPlaysDone)
   const shadowWait = usePlayerStore((s) => s.shadowWait)
+  const selectionMode = usePlayerStore((s) => s.selectionMode)
   const hasCues = usePlayerStore((s) => s.cues.length > 0)
   const durationMs = usePlayerStore((s) => s.durationMs)
   const playbackError = usePlayerStore((s) => s.playbackError)
@@ -261,6 +264,23 @@ export function Controls({ favoriteCue, onToggleFavoriteCue, favoriteDisabled }:
           <Repeat className="size-3.5" />
           A-B 循环
         </button>
+        <button
+          type="button"
+          onClick={toggleSelectionMode}
+          disabled={!hasCues}
+          aria-pressed={selectionMode}
+          data-testid="selection-mode-toggle"
+          title="选择模式：暂停并划选字幕文字，添加到笔记（Esc 退出）"
+          className={cn('mode-chip', selectionMode && 'is-on')}
+        >
+          <MousePointer2 className="size-3.5" />
+          选择模式
+        </button>
+        {selectionMode && (
+          <span className="text-[11px] text-[#f7d3a6]">
+            划选同一句内的文字添加到笔记 · 滚轮可滚动 · Esc 或点击播放退出
+          </span>
+        )}
         {(loopCue || abLoop) && (
           <div className="flex items-center gap-1">
             {REPEAT_OPTIONS.map((option) => {

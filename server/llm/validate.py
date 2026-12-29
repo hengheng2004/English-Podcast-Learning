@@ -72,6 +72,11 @@ def _exact_quote(quote: str, cue_text: str) -> str:
     return stripped
 
 
+def exact_quote(quote: str, cue_text: str) -> str:
+    """Public verbatim-slice helper (keeps original casing/punctuation from the cue)."""
+    return _exact_quote(quote, cue_text)
+
+
 def _cue_indexes(cues: list[dict[str, Any]]) -> dict[str, int]:
     return {str(cue["id"]): i for i, cue in enumerate(cues)}
 
@@ -122,7 +127,7 @@ def locate_anchor(
     )
 
 
-def _dedupe_key(module: str, item: dict[str, Any]) -> str:
+def dedupe_key(module: str, item: dict[str, Any]) -> str:
     if module == "vocabulary":
         return normalize_text(item.get("word"))
     if module == "phrases":
@@ -136,6 +141,10 @@ def _dedupe_key(module: str, item: dict[str, Any]) -> str:
     if module == "practice":
         return normalize_text(item.get("question_en"))
     return normalize_text(item.get("quote"))
+
+
+# Backwards-compatible private alias for older call sites/tests.
+_dedupe_key = dedupe_key
 
 
 def finalize_items(module: str, anchored: list[dict[str, Any]], limit: int) -> tuple[list[dict[str, Any]], int]:

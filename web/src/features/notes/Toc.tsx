@@ -5,14 +5,24 @@ import { Segmented } from '@/components/ui/segmented'
 
 interface TocProps {
   modules: NoteModuleData[]
-  activeModule: NoteModuleKey | null
-  onJump: (module: NoteModuleKey) => void
+  activeModule: NoteModuleKey | 'excerpts' | null
+  onJump: (module: NoteModuleKey | 'excerpts') => void
   lang: NoteLang
   onLangChange: (lang: NoteLang) => void
+  showExcerpts?: boolean
+  excerptCount?: number
 }
 
-export function Toc({ modules, activeModule, onJump, lang, onLangChange }: TocProps) {
-  if (!modules.length) return null
+export function Toc({
+  modules,
+  activeModule,
+  onJump,
+  lang,
+  onLangChange,
+  showExcerpts,
+  excerptCount = 0,
+}: TocProps) {
+  if (!modules.length && !showExcerpts) return null
   return (
     <div className="sticky top-[60px] z-30 -mx-1 border-b border-line/80 bg-paper/92 px-1 pb-3 pt-2.5 backdrop-blur-xl">
       <div className="flex items-center justify-between gap-2">
@@ -64,6 +74,38 @@ export function Toc({ modules, activeModule, onJump, lang, onLangChange }: TocPr
             </button>
           )
         })}
+        {showExcerpts && (
+          <button
+            type="button"
+            data-toc-chip="excerpts"
+            onClick={() => onJump('excerpts')}
+            className={cn(
+              'inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11.5px] transition-all',
+              activeModule === 'excerpts'
+                ? 'bg-ink text-paper shadow-sm'
+                : 'bg-ink/[0.045] text-ink-soft hover:bg-ink/[0.09] hover:text-ink',
+            )}
+            title="个人摘抄"
+          >
+            <span
+              className={cn(
+                'font-mono text-[10px]',
+                activeModule === 'excerpts' ? 'text-paper/50' : 'text-ink-faint',
+              )}
+            >
+              08
+            </span>
+            <span className="font-medium">个人摘抄</span>
+            <span
+              className={cn(
+                'font-mono text-[10px] tabular-nums',
+                activeModule === 'excerpts' ? 'text-[#f7bd78]' : 'text-ink-faint',
+              )}
+            >
+              {excerptCount}
+            </span>
+          </button>
+        )}
       </div>
     </div>
   )

@@ -137,7 +137,7 @@ def main() -> int:
             label="episode processed",
         )
         page.wait_for(
-            "document.querySelectorAll('.lyric-line').length >= 9 && document.querySelectorAll('section[id^=\"note-\"]').length === 7 && [...document.querySelectorAll('span')].some(e => e.textContent.trim() === '已完成')",
+            "document.querySelectorAll('.lyric-line').length >= 9 && document.querySelectorAll('section[id^=\"note-\"]').length === 8 && [...document.querySelectorAll('span')].some(e => e.textContent.trim() === '已完成')",
             timeout=120,
             label="episode processed and notes ready",
         )
@@ -145,13 +145,13 @@ def main() -> int:
         drain(page, "episode-ready")
 
         # ------------------------------------------------------------------ Episode layout
-        step("3. 详情页：字幕、目录、7 个模块、播放器")
+        step("3. 详情页：字幕、目录、7 个模块 + 个人摘抄、播放器")
         line_count = int(page.eval("document.querySelectorAll('.lyric-line').length", await_promise=False))
         assert line_count == 9, line_count
         sections = int(page.eval("document.querySelectorAll('section[id^=\"note-\"]').length", await_promise=False))
-        assert sections == 7, sections
+        assert sections == 8, sections
         toc = int(page.eval("document.querySelectorAll('[data-toc-chip]').length", await_promise=False))
-        assert toc == 7, f"toc chips={toc}"
+        assert toc == 8, f"toc chips={toc}"
         # left player sticky height sane
         dims = page.eval("(() => { const p = document.querySelector('.stage-panel'); const r = p.getBoundingClientRect(); return {h: Math.round(r.height), w: Math.round(r.width), top: Math.round(r.top)}; })()", await_promise=False)
         print("  ✓ player panel:", dims)

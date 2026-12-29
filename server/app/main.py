@@ -9,7 +9,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 
-from server.api import episodes, exports, favorites, media, settings, system
+from server.api import episodes, excerpts, exports, favorites, media, settings, system
 from server.app import config
 from server.app.db import init_db
 
@@ -31,6 +31,7 @@ app.include_router(settings.router, prefix="/api", tags=["settings"])
 app.include_router(exports.router, prefix="/api", tags=["exports"])
 app.include_router(system.router, prefix="/api", tags=["system"])
 app.include_router(favorites.router, prefix="/api", tags=["favorites"])
+app.include_router(excerpts.router, prefix="/api", tags=["excerpts"])
 
 
 @app.get("/api/health")

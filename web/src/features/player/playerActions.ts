@@ -69,6 +69,7 @@ export function seekToCueId(
 
 export function togglePlay() {
   const store = usePlayerStore.getState()
+  if (store.selectionMode) setSelectionMode(false)
   if (store.shadowWait) {
     // Space during a shadowing pause skips the rest of the wait.
     finishShadowWaitNow()
@@ -77,6 +78,22 @@ export function togglePlay() {
   if (!store.cues.length && !player.src) return
   if (player.isPaused) void player.play()
   else player.pause()
+}
+
+export function setSelectionMode(enabled: boolean) {
+  const store = usePlayerStore.getState()
+  if (enabled) {
+    if (!player.isPaused) player.pause()
+    cancelShadowWait()
+    store.setSelectionMode(true)
+  } else {
+    store.setSelectionMode(false)
+    if (typeof window !== 'undefined') window.getSelection()?.removeAllRanges()
+  }
+}
+
+export function toggleSelectionMode() {
+  setSelectionMode(!usePlayerStore.getState().selectionMode)
 }
 
 export function replayCurrentCue() {

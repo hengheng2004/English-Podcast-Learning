@@ -16,10 +16,18 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 from server.app import config, events, jobs
-from server.app.constants import BACKENDS, DEFAULT_BACKEND, MODULES, MODULE_TITLES
-from server.app.db import get_conn, loads, now_iso
+from server.app.constants import BACKENDS, DEFAULT_BACKEND, ITEM_MODULES, MODULES, MODULE_TITLES
+from server.app.db import dumps, get_conn, loads, now_iso
 from server.app.serializers import serialize_episode
-from server.app.settings_store import load_settings
+from server.app.settings_store import active_profile, load_settings
+from server.llm.custom import (
+    CUSTOM_ITEM_MODULES,
+    MANUAL_SOURCE,
+    generate_custom_item,
+    make_manual_item_id,
+)
+from server.llm.provider import LLMError
+from server.llm.validate import dedupe_key, exact_quote, normalize_text
 
 logger = logging.getLogger("podcast_study.api.episodes")
 router = APIRouter()
@@ -178,6 +186,7 @@ def delete_episode(episode_id: str):
     with get_conn() as conn:
         conn.execute("DELETE FROM favorites WHERE episode_id = ?", (episode_id,))
         conn.execute("DELETE FROM review_items WHERE episode_id = ?", (episode_id,))
+        conn.execute("DELETE FROM excerpts WHERE episode_id = ?", (episode_id,))
         conn.execute("DELETE FROM episodes WHERE id = ?", (episode_id,))
     shutil.rmtree(config.LIBRARY_DIR / episode_id, ignore_errors=True)
     logger.info("episode %s deleted", episode_id)
@@ -369,3 +378,168 @@ def regenerate_note(episode_id: str, module: str):
     job_id = jobs.enqueue(episode_id, "regenerate_note", {"module": module})
     logger.info("episode %s module %s regenerate queued (job #%s)", episode_id, module, job_id)
     return {"ok": True, "queued": True, "job_id": job_id}
+
+
+# ---------------------------------------------------------------------------
+# Selection mode: add / delete individual note items
+# ---------------------------------------------------------------------------
+
+
+class CustomItemRequest(BaseModel):
+    cue_id: str
+    quote: str
+
+
+def _cues_for_episode(episode_id: str) -> list[dict[str, Any]]:
+    lib = config.LIBRARY_DIR / episode_id
+    cues_path = lib / "cues.json"
+    if not cues_path.is_file() or not (lib / "transcript.json").is_file():
+        raise HTTPException(status_code=409, detail="转写尚未完成，无法添加笔记")
+    doc = loads(cues_path.read_text(encoding="utf-8"), {}) or {}
+    return list(doc.get("cues") or [])
+
+
+def _canonical_cue_quote(cue_text: str, raw_quote: str) -> str:
+    cleaned = (raw_quote or "").strip()
+    if not cleaned:
+        raise HTTPException(status_code=422, detail="选中内容不能为空")
+    if len(cleaned) > 2000:
+        raise HTTPException(status_code=422, detail="选中内容过长，请选择同一句内的片段")
+    nq = normalize_text(cleaned)
+    if not nq or nq not in normalize_text(cue_text):
+        raise HTTPException(status_code=422, detail="所选内容不在该句中，请重新选择")
+    exact = exact_quote(cleaned, cue_text)
+    if normalize_text(exact) != nq:
+        raise HTTPException(status_code=422, detail="所选内容与原文不完全一致，请重新选择")
+    return exact
+
+
+def _module_row(episode_id: str, module: str) -> dict[str, Any] | None:
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT * FROM note_modules WHERE episode_id = ? AND module = ?",
+            (episode_id, module),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+@router.post("/episodes/{episode_id}/notes/{module}/items")
+def add_note_item(episode_id: str, module: str, body: CustomItemRequest):
+    """Generate one note item from a selected span in a single cue and append it."""
+    _get_episode_or_404(episode_id)
+    if module not in CUSTOM_ITEM_MODULES:
+        raise HTTPException(status_code=400, detail=f"不支持从选区添加到模块：{module}")
+    cues = _cues_for_episode(episode_id)
+    cue = next((c for c in cues if str(c.get("id")) == body.cue_id), None)
+    if cue is None:
+        raise HTTPException(status_code=422, detail="所选原句不存在，请重新选择")
+    cue_text = str(cue.get("text") or "")
+    selected_quote = _canonical_cue_quote(cue_text, body.quote)
+
+    row = _module_row(episode_id, module)
+    status = str((row or {}).get("status") or "pending")
+    if status == "generating":
+        raise HTTPException(status_code=409, detail="该模块正在生成中，请稍候再添加")
+    content = loads((row or {}).get("content"), None)
+    existing_items = list(content.get("items") or []) if isinstance(content, dict) else []
+
+    if module == "hard_sentences":
+        sentence_key = normalize_text(cue_text)
+        if any(dedupe_key(module, item) == sentence_key for item in existing_items if isinstance(item, dict)):
+            raise HTTPException(status_code=409, detail=f"该条目已存在于「{MODULE_TITLES[module]}」中")
+
+    settings = load_settings()
+    profile = active_profile(settings)
+    if profile is None:
+        raise HTTPException(
+            status_code=400,
+            detail="尚未配置 LLM Profile：请打开「设置」添加并启用一个 OpenAI 兼容配置后重试。",
+        )
+    try:
+        generated = generate_custom_item(
+            profile,
+            module,
+            cue=cue,
+            quote=selected_quote,
+            cues=cues,
+            existing_items=existing_items,
+        )
+    except LLMError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    key = dedupe_key(module, generated)
+    if any(dedupe_key(module, item) == key for item in existing_items if isinstance(item, dict)):
+        raise HTTPException(status_code=409, detail=f"该条目已存在于「{MODULE_TITLES[module]}」中")
+
+    new_item = {
+        "id": make_manual_item_id(module),
+        **generated,
+        "source": MANUAL_SOURCE,
+    }
+    now = now_iso()
+    fresh = _module_row(episode_id, module)
+    fresh_status = str((fresh or {}).get("status") or "pending")
+    if fresh_status == "generating":
+        raise HTTPException(status_code=409, detail="该模块正在生成中，请稍候再添加")
+    fresh_content = loads((fresh or {}).get("content"), None)
+    fresh_items = list(fresh_content.get("items") or []) if isinstance(fresh_content, dict) else []
+    if any(dedupe_key(module, item) == key for item in fresh_items if isinstance(item, dict)):
+        raise HTTPException(status_code=409, detail=f"该条目已存在于「{MODULE_TITLES[module]}」中")
+    items = sorted(
+        [*fresh_items, new_item],
+        key=lambda item: int(item.get("start_ms") or 0) if isinstance(item, dict) else 0,
+    )
+    new_content = dict(fresh_content) if isinstance(fresh_content, dict) else {}
+    new_content["items"] = items
+    final_status = fresh_status
+    if fresh_status in ("pending", "failed") and not fresh_items:
+        final_status = "ready"
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT INTO note_modules(episode_id, module, status, content, error, created_at, updated_at) "
+            "VALUES(?, ?, ?, ?, NULL, ?, ?) ON CONFLICT(episode_id, module) DO UPDATE SET "
+            "status = excluded.status, content = excluded.content, error = NULL, updated_at = excluded.updated_at",
+            (episode_id, module, final_status, dumps(new_content), now, now),
+        )
+    logger.info("episode %s module %s manual item %s added", episode_id, module, new_item["id"])
+    return {"ok": True, "module": module, "item": new_item, "count": len(items)}
+
+
+@router.delete("/episodes/{episode_id}/notes/{module}/items/{item_id}")
+def delete_note_item(episode_id: str, module: str, item_id: str):
+    """Delete one note item and its favorite. Deletion never affects regeneration."""
+    _get_episode_or_404(episode_id)
+    if module not in ITEM_MODULES:
+        raise HTTPException(status_code=400, detail=f"不支持删除该模块的条目：{module}")
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT status, content FROM note_modules WHERE episode_id = ? AND module = ?",
+            (episode_id, module),
+        ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="条目不存在")
+        if row["status"] == "generating":
+            raise HTTPException(status_code=409, detail="该模块正在生成中，请稍候再删除")
+        content = loads(row["content"], None)
+        items = list(content.get("items") or []) if isinstance(content, dict) else []
+        remaining = []
+        removed = None
+        for item in items:
+            if isinstance(item, dict) and str(item.get("id")) == item_id and removed is None:
+                removed = item
+                continue
+            remaining.append(item)
+        if removed is None:
+            raise HTTPException(status_code=404, detail="条目不存在")
+        new_content = dict(content) if isinstance(content, dict) else {}
+        new_content["items"] = remaining
+        conn.execute(
+            "UPDATE note_modules SET content = ?, updated_at = ? WHERE episode_id = ? AND module = ?",
+            (dumps(new_content), now_iso(), episode_id, module),
+        )
+        conn.execute(
+            "DELETE FROM favorites WHERE episode_id = ? AND module = ? AND item_id = ?",
+            (episode_id, module, item_id),
+        )
+    logger.info("episode %s module %s item %s deleted", episode_id, module, item_id)
+    return {"ok": True, "module": module, "deleted_id": item_id, "count": len(remaining)}

@@ -242,6 +242,23 @@ def test_resegment_can_switch_back_to_classic_v1(client):
     assert practice["anchor_verified"] is True
 
 
+def test_resegment_remaps_excerpt_anchor(client):
+    seed_episode("ep_reseg_excerpt")
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT INTO excerpts(id, episode_id, original_text, translation, cue_id, start_ms, end_ms, "
+            "anchor_verified, source, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            ("excerpt_x", "ep_reseg_excerpt", "This is a", "这是", "c002", 1200, 1550, 1, "selection", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z"),
+        )
+    body = client.post("/api/episodes/ep_reseg_excerpt/resegment").json()
+    assert body["excerpts_updated"] == 1
+    items = client.get("/api/episodes/ep_reseg_excerpt/excerpts").json()["items"]
+    assert len(items) == 1
+    assert items[0]["cue_id"] == "c002" and items[0]["anchor_verified"] is True
+    assert items[0]["start_ms"] == 1200 and items[0]["end_ms"] == 2000
+    assert items[0]["original_text"] == "This is a"
+
+
 def test_resegment_errors(client):
     assert client.post("/api/episodes/ep_nope/resegment").status_code == 404
 

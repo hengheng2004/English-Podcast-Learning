@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AlertCircle, BookOpenText } from 'lucide-react'
-import { getSettings } from '@/lib/api'
+import { getExcerpts, getSettings } from '@/lib/api'
 import { safeStorageGet, safeStorageSet } from '@/lib/utils'
 import {
   MODULE_KEYS,
@@ -15,7 +15,10 @@ import { NoteLangContext } from './context'
 import { Toc } from './Toc'
 import { ProcessingCard } from './ProcessingCard'
 import { ModuleSection } from './ModuleSection'
+import { ExcerptsSection } from './ExcerptsSection'
 import type { AnyItem } from './ItemCards'
+
+type NoteSectionKey = NoteModuleKey | 'excerpts'
 
 interface NotesPaneProps {
   episode: Episode
@@ -27,6 +30,7 @@ interface NotesPaneProps {
   onRetryEpisode: () => void
   retrying: boolean
   onToggleFavorite: (module: NoteModuleKey, item: AnyItem) => void
+  onDeleteItem: (module: NoteModuleKey, item: AnyItem) => void
 }
 
 const LANG_KEY = 'podcast-study:note-lang'
@@ -46,6 +50,7 @@ export function NotesPane({
   onRetryEpisode,
   retrying,
   onToggleFavorite,
+  onDeleteItem,
 }: NotesPaneProps) {
   const [lang, setLang] = useState<NoteLang>(loadLang)
   const changeLang = (next: NoteLang) => {
@@ -54,6 +59,14 @@ export function NotesPane({
   }
   const settingsQuery = useQuery({ queryKey: ['settings'], queryFn: getSettings, staleTime: 60_000 })
   const autoGenerate = settingsQuery.data?.note_prefs.auto_generate_all ?? true
+  const excerptsQuery = useQuery({
+    queryKey: ['excerpts', episode.id],
+    queryFn: () => getExcerpts(episode.id),
+    enabled: episode.has_transcript,
+    staleTime: 10_000,
+  })
+  const excerpts = excerptsQuery.data?.items ?? []
+  const showExcerpts = episode.has_transcript
 
   const showPending =
     episode.phase === 'generating_notes' ||
@@ -78,28 +91,31 @@ export function NotesPane({
     episode.status !== 'processing'
 
   // ---- scrollspy ---------------------------------------------------------
-  const [activeModule, setActiveModule] = useState<NoteModuleKey | null>(null)
+  const [activeModule, setActiveModule] = useState<NoteSectionKey | null>(null)
   const lockUntilRef = useRef(0)
-  const resolvedActive = activeModule && visible.some((m) => m.module === activeModule)
-    ? activeModule
-    : (visible[0]?.module ?? null)
+  const sectionKeys = useMemo<NoteSectionKey[]>(
+    () => [...visible.map((m) => m.module), ...(showExcerpts ? (['excerpts'] as NoteSectionKey[]) : [])],
+    [visible, showExcerpts],
+  )
+  const resolvedActive =
+    activeModule && sectionKeys.includes(activeModule) ? activeModule : (sectionKeys[0] ?? null)
 
   useEffect(() => {
-    if (!visible.length) return
+    if (!sectionKeys.length) return
     let raf = 0
     const compute = () => {
       raf = 0
       if (Date.now() < lockUntilRef.current) return
-      let current: NoteModuleKey | null = null
-      for (const m of visible) {
-        const el = document.getElementById(`note-${m.module}`)
+      let current: NoteSectionKey | null = null
+      for (const key of sectionKeys) {
+        const el = document.getElementById(key === 'excerpts' ? 'note-excerpts' : `note-${key}`)
         if (!el) continue
-        if (el.getBoundingClientRect().top <= 200) current = m.module
+        if (el.getBoundingClientRect().top <= 200) current = key
       }
       const nearBottom =
         window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 32
-      if (nearBottom) current = visible[visible.length - 1].module
-      if (!current) current = visible[0].module
+      if (nearBottom) current = sectionKeys[sectionKeys.length - 1]
+      if (!current) current = sectionKeys[0]
       setActiveModule((prev) => (prev === current ? prev : current))
     }
     const onScroll = () => {
@@ -113,14 +129,48 @@ export function NotesPane({
       window.removeEventListener('resize', onScroll)
       if (raf) cancelAnimationFrame(raf)
     }
-  }, [visible])
+  }, [sectionKeys])
 
-  const handleJump = (module: NoteModuleKey) => {
+  const handleJump = (module: NoteSectionKey) => {
     setActiveModule(module)
     lockUntilRef.current = Date.now() + 700
-    const el = document.getElementById(`note-${module}`)
+    const el = document.getElementById(module === 'excerpts' ? 'note-excerpts' : `note-${module}`)
     el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
+
+  // Highlight + scroll to a freshly added card after the notes/excerpts query refreshes.
+  useEffect(() => {
+    let timer: number | null = null
+    const onFocus = (event: Event) => {
+      const detail = (event as CustomEvent<{ episodeId?: string; module?: string; itemId?: string }>).detail
+      if (!detail?.itemId || detail.episodeId !== episode.id) return
+      let attempts = 0
+      const tryFind = () => {
+        const rootId = detail.module === 'excerpts' ? 'note-excerpts' : `note-${detail.module}`
+        const root = document.getElementById(rootId)
+        const cards = root ? Array.from(root.querySelectorAll<HTMLElement>('[data-item-id]')) : []
+        const card = cards.find((el) => el.dataset.itemId === detail.itemId)
+        if (card) {
+          card.scrollIntoView({ behavior: 'smooth', block: 'center' })
+          card.classList.remove('note-item-flash')
+          void card.offsetWidth
+          card.classList.add('note-item-flash')
+          window.setTimeout(() => card.classList.remove('note-item-flash'), 1800)
+          return
+        }
+        if (attempts < 30) {
+          attempts += 1
+          timer = window.setTimeout(tryFind, 100)
+        }
+      }
+      tryFind()
+    }
+    window.addEventListener('podcast:focus-note-item', onFocus)
+    return () => {
+      window.removeEventListener('podcast:focus-note-item', onFocus)
+      if (timer !== null) window.clearTimeout(timer)
+    }
+  }, [episode.id])
 
   return (
     <NoteLangContext.Provider value={lang}>
@@ -140,13 +190,15 @@ export function NotesPane({
           </div>
         )}
 
-        {visible.length > 0 && (
+        {(visible.length > 0 || showExcerpts) && (
           <Toc
             modules={visible.map((m) => m)}
             activeModule={resolvedActive}
             onJump={handleJump}
             lang={lang}
             onLangChange={changeLang}
+            showExcerpts={showExcerpts}
+            excerptCount={excerpts.length}
           />
         )}
 
@@ -170,6 +222,7 @@ export function NotesPane({
                 favoriteKeys={favoriteKeys}
                 onRegenerate={onRegenerate}
                 onToggleFavorite={onToggleFavorite}
+                onDeleteItem={onDeleteItem}
               />
             ))}
           </div>
@@ -191,6 +244,14 @@ export function NotesPane({
             </div>
           </div>
         ) : null}
+
+        {showExcerpts && (
+          <ExcerptsSection
+            episodeId={episode.id}
+            excerpts={excerpts}
+            loading={excerptsQuery.isLoading}
+          />
+        )}
 
         <div className="h-4" />
       </div>
