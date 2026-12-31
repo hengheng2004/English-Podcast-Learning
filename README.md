@@ -21,7 +21,7 @@
 
 **实测记录（本机 Apple M6 / 16 GB / macOS 27）**
 
-- 后端测试：`120 passed`（含从参考实现迁入的 schema/cues/exporters/qwen3-helper 单测，以及选择模式/摘抄/手动条目保留测试）。
+- 后端测试：`125 passed`（含从参考实现迁入的 schema/cues/exporters/qwen3-helper 单测、缩写不误断句、选择模式/摘抄/手动条目保留测试）。
 - 前端单测：`26 passed`（字幕二分查找、逐词 token 重建、划词解析、卡片复制文本等）；`tsc --noEmit` 与 `vite build` 通过。
 - 端到端（真实 ffmpeg + 真实 Qwen3-ASR-0.6B + ForcedAligner + Mock LLM）：22.5 秒示例 mp3 从上传到 7 个模块全部就绪约 **6 秒**；9 个跟读句、7 段，与参考实现一致。
 - 浏览器冒烟（headless Chrome via CDP）：基础流程覆盖上传 → 自动处理 → 点击歌词跳转 → 播放/暂停 → 倍速 → 逐词高亮 → 单句循环 / A-B → 键盘快捷键 → 跟读模式自动暂停并推进下一句 → 笔记时间戳跳转/闪烁 → 语言切换 → 收藏 → 单模块重生成 → 复习页回到原句 → 设置页 → 删除 → 移动端布局；**选择模式流程**（`scripts/selection_smoke.py`）覆盖进入模式自动暂停、禁点击跳句、滚轮滚动、跨句拦截、单词/词组/地道表达/长难句（整句）/摘抄划词添加、手动摘抄增改删、整卡/摘抄复制、重新生成保留手动条目、删除条目、Esc/播放退出恢复原模式，全部通过且无 console error / JS 异常。
@@ -156,7 +156,7 @@ podcast-shadow/                   # 项目根（git 仓库）
 │   └── src/{pages,features/{player,notes,settings},components/ui,lib,hooks}
 ├── scripts/{setup_models.py,mock_llm_server.py,run.py,dev.sh,build.sh,build-native.sh,browser_smoke.py,selection_smoke.py,cdp_client.py}
 ├── native/apple_speech.swift     # 可选 Apple Speech helper（二进制 bin/ 已 gitignore）
-├── tests/                        # pytest：120 个用例
+├── tests/                        # pytest：125 个用例
 ├── models/hf-cache/              # 本地模型缓存（gitignore）
 ├── data/                         # app.sqlite3 + library/<episode-id>/（gitignore）
 ├── docs/screenshots/             # README 截图
@@ -185,6 +185,7 @@ Worker: extracting → transcribing → aligning → generating_notes → done
 - 分句：句末标点 `. ! ? … 。 ！ ？`（含收尾引号/括号）为硬边界；无标点时停顿 ≥ `sentence_pause_ms`（默认 1200 ms）作软边界。
 - 超长判定：句子权重 > `max_sentence_units`（默认 30；英文词=1、汉字=0.5、标点=0）或时长 > `max_sentence_duration_ms`（默认 12000 ms）才拆。
 - 拆分优先级：从句标点（`, ; : ， 、 ； ： — – -`）→ 并列/从属连词前（and / but / so / because / when / which / although …，以及中文连词）→ 停顿 ≥ `clause_pause_ms`（默认 300 ms）→ 无自然边界时按权重均衡硬拆。禁止在纯标点前起段，尽量保证每段 ≥ `min_piece_units`（默认 5）。
+- 缩写保护（v1 / v2 共用）：`Dr. / Mr. / Mrs. / Ms. / Prof. / St. / Jr. / Sr.` 等头衔以及 `e.g. / i.e. / vs. / cf.` 等行内缩写的句点不当作句末（例如 `Dr. Smith went home.` 保持一行；也兼容 `Dr` 与 `.` 分成两个 token 的转写）；`U.S. / p.m. / Ph.D.` 等点号缩写在后词为小写/数字/全大写缩写时视为句中、在后词像新句首时仍断句（`It is nine p.m. She left.` 仍拆成两句）。旧剧集重新点一次「重新切句」即可应用该补丁，不需要重新转写。
 - 实测这期 18:51 英文播客：385 句 → **279 行**（269 个整句 + 仅 10 个超长句拆成两段），句中截断的碎行只来自这 10 个自然拆点；`classic-v1` 原为 30% 的碎行。
 - 已有剧集不自动重切：在详情页点 **「重新切句」**（`POST /api/episodes/{id}/resegment`）按当前设置重算 `cues.json`（秒级，不重新转写、不调用 LLM）。旧笔记锚点按 `quote` 逐字在新句中重定位、定位不到再按时间回退（此时隐藏跳转按钮并计入 `items_unverified`）；`overview` 章节按时间重映射；收藏与播放进度按毫秒时间对齐；`transcripts.transcript_hash` 更新为新字幕的哈希。
 - 相关设置字段（`settings.transcription.cue`）：`version`、`max_sentence_units`、`max_sentence_duration_ms`、`min_piece_units`、`sentence_pause_ms`、`clause_pause_ms`；`classic-v1` 仍用 `max_units / max_duration_ms / pause_ms / clause_break_min_units`。
@@ -233,7 +234,7 @@ Worker: extracting → transcribing → aligning → generating_notes → done
 ## 6. 测试与验证
 
 ```sh
-# 后端（120 passed）
+# 后端（125 passed）
 uv run pytest -q
 
 # 前端单测 + 类型检查 + 构建（26 passed）

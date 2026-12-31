@@ -195,6 +195,40 @@ def test_closing_quote_and_standalone_punctuation_tokens_end_sentences():
     assert len(cues) == 3
 
 
+def test_title_abbreviation_does_not_split_sentence():
+    words = words_from_sentence("Dr. Smith went home. He was tired.")
+    cues = build_cues_v2(tx(words))
+    assert texts(cues) == ["Dr. Smith went home.", "He was tired."]
+
+
+def test_title_abbreviation_with_separate_period_token_does_not_split():
+    words = [
+        ("Dr", 0, 180),
+        (".", 180, 200),
+        ("Smith", 200, 400),
+        ("went", 400, 600),
+        ("home.", 600, 800),
+        ("He", 1000, 1150),
+        ("left.", 1150, 1350),
+    ]
+    cues = build_cues_v2(tx(words))
+    assert texts(cues) == ["Dr. Smith went home.", "He left."]
+
+
+def test_inline_abbreviation_does_not_split_sentence():
+    words = words_from_sentence("Use tools, e.g. a dictionary helps. Next sentence.")
+    cues = build_cues_v2(tx(words))
+    assert texts(cues) == ["Use tools, e.g. a dictionary helps.", "Next sentence."]
+
+
+def test_dotted_initialism_uses_next_token_heuristic():
+    cues = build_cues_v2(tx(words_from_sentence("He paid one hundred U.S. dollars. She left.")))
+    assert texts(cues) == ["He paid one hundred U.S. dollars.", "She left."]
+    # followed by a new capitalized sentence: p.m. still closes the sentence
+    cues2 = build_cues_v2(tx(words_from_sentence("It is nine p.m. She left.")))
+    assert texts(cues2) == ["It is nine p.m.", "She left."]
+
+
 def test_segments_without_words_fall_back_to_single_tokens():
     transcript = Transcript.from_dict(
         {

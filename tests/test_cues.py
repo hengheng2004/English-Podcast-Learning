@@ -58,6 +58,17 @@ def test_sentence_punctuation_and_pause_split():
     assert [c.index for c in cues] == [1, 2]
 
 
+def test_v1_title_abbreviation_does_not_split_sentence():
+    words = [
+        ("Dr.", 0, 180),
+        ("Smith", 200, 400),
+        ("went", 400, 600),
+        ("home.", 600, 900),
+    ]
+    cues = build_cues(tx(words))
+    assert texts(cues) == ["Dr. Smith went home."]
+
+
 def test_pause_gap_forces_break_before_sentence_end():
     words = [("Hello", 0, 400), ("world", 500, 900), ("again", 2000, 2400)]
     cues = build_cues(tx(words), CueOptions(pause_ms=600))
@@ -137,6 +148,10 @@ def test_classifiers():
     assert ends_sentence("done.")
     assert ends_sentence("done.\"")
     assert not ends_sentence("done,")
+    assert not ends_sentence("Dr.")
+    assert not ends_sentence("Dr.", "Smith")
+    assert not ends_sentence("p.m.", "tomorrow")
+    assert ends_sentence("p.m.", "She")
     assert ends_clause("first,")
     assert not ends_clause("first")
     assert unit_weight("hello") == 1.0

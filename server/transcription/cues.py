@@ -7,6 +7,7 @@ tune once real podcast data is available.
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from dataclasses import asdict, dataclass
 
@@ -15,6 +16,65 @@ from .schema import CUES_SCHEMA, Transcript, Word
 SENTENCE_END = set(".!?。！？…")
 CLAUSE_END = set(",;:，、；：")
 _CLOSING_QUOTES = "\"'”’」』）》】）"
+_WRAPPERS = "\"'“”‘’()[]{}"
+
+# Titles are followed by a name, never a sentence boundary on their own.
+_TITLE_ABBREVIATIONS = {
+    "mr.", "mrs.", "ms.", "dr.", "prof.", "rev.", "hon.", "st.", "sr.", "jr.",
+    "capt.", "col.", "gen.", "lt.", "sgt.", "gov.", "sen.", "rep.", "pres.",
+    "supt.", "fr.", "br.", "messrs.", "mme.", "mlle.", "mx.",
+}
+# Latin/inline abbreviations normally continue the same sentence.
+_INLINE_ABBREVIATIONS = {
+    "e.g.", "i.e.", "vs.", "v.", "cf.", "fig.", "vol.", "al.", "approx.",
+}
+# Dotted initialisms/time abbreviations: keep the sentence open when the next
+# token looks like a continuation (lowercase, a number, or an all-caps acronym).
+_DOTTED_ABBREVIATIONS = {
+    "ph.d.", "m.d.", "b.a.", "m.a.", "b.sc.", "m.sc.", "d.c.", "u.s.a.",
+}
+_DOTTED_INITIALISM_RE = re.compile(r"^(?:[a-z]\.){2,}$")
+
+
+def _abbrev_core(text: str, *, period_after: bool = False) -> str:
+    core = str(text or "").strip().strip(_WRAPPERS)
+    if period_after and core and not core.endswith("."):
+        core += "."
+    return core
+
+
+def _looks_like_sentence_start(next_token: str | None) -> bool:
+    if not next_token:
+        return False
+    token = str(next_token).strip().lstrip(_WRAPPERS)
+    if not token:
+        return False
+    first = token[0]
+    if first.isdigit():
+        return False
+    if not first.isupper():
+        return False
+    # Acronyms like "U.S. GDP" usually continue the same sentence.
+    if len(token) > 1 and token.isalpha() and token.isupper():
+        return False
+    return True
+
+
+def _is_non_terminal_abbreviation(
+    text: str, next_token: str | None = None, *, period_after: bool = False
+) -> bool:
+    """True when a period belongs to an abbreviation, not a sentence boundary."""
+    core = _abbrev_core(text, period_after=period_after)
+    if not core.endswith("."):
+        return False
+    lower = core.lower()
+    if lower in _TITLE_ABBREVIATIONS:
+        return True
+    if lower in _INLINE_ABBREVIATIONS:
+        return True
+    if lower in _DOTTED_ABBREVIATIONS or _DOTTED_INITIALISM_RE.match(lower):
+        return bool(next_token) and not _looks_like_sentence_start(next_token)
+    return False
 
 
 @dataclass(slots=True)
@@ -102,8 +162,12 @@ def _ends_with(token: str, endings: set[str]) -> bool:
     return bool(stripped) and stripped[-1] in endings
 
 
-def ends_sentence(token: str) -> bool:
-    return _ends_with(token, SENTENCE_END)
+def ends_sentence(token: str, next_token: str | None = None) -> bool:
+    if not _ends_with(token, SENTENCE_END):
+        return False
+    if _is_non_terminal_abbreviation(token, next_token):
+        return False
+    return True
 
 
 def ends_clause(token: str) -> bool:
@@ -189,7 +253,7 @@ def build_cues(transcript: Transcript, options: CueOptions | None = None) -> lis
             weight = unit_weight(word.text)
             should_break = (
                 gap >= opts.pause_ms
-                or ends_sentence(prev.text)
+                or _current_ends_sentence(current, word.text)
                 or units + weight > opts.max_units
                 or (word.end_ms - current[0].start_ms) > opts.max_duration_ms
                 or (ends_clause(prev.text) and units >= opts.clause_break_min_units)
@@ -253,17 +317,29 @@ def _v2_is_conjunction(text: str) -> bool:
     return bool(cleaned) and (cleaned in _V2_EN_CONJUNCTIONS or cleaned in _V2_CJK_CONJUNCTIONS)
 
 
-def _current_ends_sentence(current: list[Word]) -> bool:
+def _current_ends_sentence(current: list[Word], next_token: str | None = None) -> bool:
     """True when the accumulated tokens finish a sentence (incl. trailing punctuation tokens)."""
+    trailing: list[str] = []
     for word in reversed(current):
         text = word.text.strip()
         if not text:
             continue
         if _is_punctuation_token(text):
-            if any(ch in SENTENCE_END for ch in text):
-                return True
+            trailing.append(text)
             continue
-        return _ends_sentence_v2(text)
+        trailing.reverse()
+        tail = "".join(trailing)
+        if any(ch in SENTENCE_END for ch in tail):
+            # A bare period may belong to an abbreviation ("Dr." + "." token).
+            only_period = "." in tail and not any(ch in "!?…。！？" for ch in tail)
+            if only_period and _is_non_terminal_abbreviation(text, next_token, period_after=True):
+                return False
+            return True
+        if not _ends_sentence_v2(text):
+            return False
+        if _is_non_terminal_abbreviation(text, next_token):
+            return False
+        return True
     return False
 
 
@@ -355,7 +431,7 @@ def build_cues_v2(transcript: Transcript, options: SentenceCueOptions | None = N
                 current.append(word)
             continue
         if current:
-            ended = _current_ends_sentence(current)
+            ended = _current_ends_sentence(current, word.text)
             gap = word.start_ms - max(w.end_ms for w in current)
             if ended or gap >= opts.sentence_pause_ms:
                 sentences.append(current)
