@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatExcerptForCopy, formatItemForCopy } from './itemFormat'
+import { formatExcerptForCopy, formatFavoriteForCopy, formatItemForCopy } from './itemFormat'
 
 describe('formatItemForCopy', () => {
   it('formats a whole vocabulary card', () => {
@@ -43,5 +43,16 @@ describe('formatExcerptForCopy', () => {
       'Hello world.\n你好，世界。',
     )
     expect(formatExcerptForCopy({ original_text: 'Only original', translation: '' })).toBe('Only original')
+  })
+})
+
+describe('formatFavoriteForCopy', () => {
+  it('formats the flashcard front and back', () => {
+    expect(formatFavoriteForCopy({ front: 'nuance', back: '/ˈnjuːɑːns/ 细微差别；微妙之处' })).toBe(
+      'nuance\n/ˈnjuːɑːns/ 细微差别；微妙之处',
+    )
+  })
+  it('omits an empty back side', () => {
+    expect(formatFavoriteForCopy({ front: 'Great job.', back: '  ' })).toBe('Great job.')
   })
 })

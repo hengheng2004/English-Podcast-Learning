@@ -84,3 +84,8 @@ export function formatItemForCopy(module: string, item: AnyRecord): string {
 export function formatExcerptForCopy(excerpt: Pick<ExcerptItem, 'original_text' | 'translation'>): string {
   return joinLines([excerpt.original_text.trim(), excerpt.translation.trim()])
 }
+
+/** Plain-text version of a Review-page flashcard (front term + back detail). */
+export function formatFavoriteForCopy(favorite: { front: string; back?: string | null }): string {
+  return joinLines([favorite.front.trim(), (favorite.back || '').trim()])
+}

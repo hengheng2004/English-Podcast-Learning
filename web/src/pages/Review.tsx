@@ -2,8 +2,10 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ArrowUpRight, Play, Star, Trash2 } from 'lucide-react'
+import { ArrowUpRight, Check, Copy, Play, Star, Trash2 } from 'lucide-react'
 import { listFavorites, removeFavorite } from '@/lib/api'
+import { copyToClipboard } from '@/lib/clipboard'
+import { formatFavoriteForCopy } from '@/lib/itemFormat'
 import { cn, formatDate, formatTime } from '@/lib/utils'
 import { MODULE_KEYS, MODULE_TITLES, type FavoriteItem } from '@/types'
 import { Badge } from '@/components/ui/badge'
@@ -17,8 +19,20 @@ function moduleLabel(module: string): string {
 export default function ReviewPage() {
   const queryClient = useQueryClient()
   const [filter, setFilter] = useState<string>('all')
+  const [copiedId, setCopiedId] = useState<string | null>(null)
   const favoritesQuery = useQuery({ queryKey: ['favorites'], queryFn: () => listFavorites() })
   const items = favoritesQuery.data?.items ?? []
+
+  const handleCopy = async (fav: FavoriteItem) => {
+    try {
+      await copyToClipboard(formatFavoriteForCopy(fav))
+      setCopiedId(fav.id)
+      toast.success('已复制到剪贴板')
+      window.setTimeout(() => setCopiedId((prev) => (prev === fav.id ? null : prev)), 1600)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '复制失败')
+    }
+  }
 
   const deleteMutation = useMutation({
     mutationFn: (fav: FavoriteItem) => removeFavorite(fav.episode_id, fav.module, fav.item_id),
@@ -110,16 +124,32 @@ export default function ReviewPage() {
                       <Badge variant={fav.module === 'cue' ? 'accent' : 'neutral'}>{moduleLabel(fav.module)}</Badge>
                       <span className="truncate text-xs text-ink-faint">{fav.episode_title || '已删除的剧集'}</span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => deleteMutation.mutate(fav)}
-                      disabled={deleteMutation.isPending}
-                      className="shrink-0 rounded-full p-1.5 text-ink-faint transition hover:bg-danger/10 hover:text-danger"
-                      title="取消收藏"
-                      aria-label="取消收藏"
-                    >
-                      <Trash2 className="size-3.5" />
-                    </button>
+                    <div className="flex shrink-0 items-center gap-0.5">
+                      <button
+                        type="button"
+                        onClick={() => void handleCopy(fav)}
+                        className={cn(
+                          'rounded-full p-1.5 transition',
+                          copiedId === fav.id
+                            ? 'text-moss'
+                            : 'text-ink-faint hover:bg-ink/[0.06] hover:text-ink',
+                        )}
+                        title="复制闪卡到剪贴板"
+                        aria-label="复制闪卡到剪贴板"
+                      >
+                        {copiedId === fav.id ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteMutation.mutate(fav)}
+                        disabled={deleteMutation.isPending}
+                        className="rounded-full p-1.5 text-ink-faint transition hover:bg-danger/10 hover:text-danger"
+                        title="取消收藏"
+                        aria-label="取消收藏"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </div>
                   </div>
 
                   <div className="font-serif text-[17px] font-semibold leading-snug text-ink [overflow-wrap:anywhere]">
